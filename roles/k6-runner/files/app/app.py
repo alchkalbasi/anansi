@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 SCRIPTS = Path("/scripts")
 UPLOADS = Path("/uploads")
@@ -98,6 +98,24 @@ def start(data):
     if not isinstance(script, str) or script not in available:
         raise ValueError("Select an available .js file.")
     command = ["k6", "run"]
+    target = data.get("target", "")
+    if not isinstance(target, str):
+        raise ValueError("Target host must be a URL.")
+    target = target.strip()
+    if target:
+        message = "Enter an HTTP or HTTPS origin, such as https://stage.example.com:8443."
+        try:
+            parts = urlsplit(target)
+            host = parts.hostname
+            port = parts.port
+        except ValueError:
+            raise ValueError(message) from None
+        if (parts.scheme not in ("http", "https") or not host or parts.username is not None
+                or parts.path not in ("", "/") or re.search(r"[?#\\\x00-\x20\x7f]", target)
+                or parts.netloc.endswith(":") or port == 0):
+            raise ValueError(message)
+        target = target.rstrip("/")
+        command.extend(["--env", "BASE_URL=" + target])
     for field, pattern in [("vus", r"[1-9][0-9]{0,5}"),
                            ("duration", r"(?:[1-9][0-9]{0,5}(?:ms|s|m|h)){1,4}")]:
         value = data.get(field, "")
@@ -114,7 +132,7 @@ def start(data):
         run_id = uuid.uuid4().hex
         folder = RUNS / run_id
         folder.mkdir()
-        record = dict(id=run_id, script=script, started=timestamp(), status="running")
+        record = dict(id=run_id, script=script, target=target, started=timestamp(), status="running")
         save(folder, record)
         env = dict(os.environ, K6_WEB_DASHBOARD="true", K6_WEB_DASHBOARD_HOST="0.0.0.0",
                    K6_WEB_DASHBOARD_PERIOD="1s", K6_WEB_DASHBOARD_EXPORT=str(folder / "report.html"), K6_NO_COLOR="true")
