@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test workspace · k6 runner</title>
+<style>
+:root{color-scheme:light;--ink:#221f31;--muted:#645f73;--line:#e1dee9;--purple:#6640bb;--paper:#f6f5f8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+header{background:#242033;color:white}header>div,main{max-width:1180px;margin:auto;padding:0 32px}
+header>div,.row,.heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header>div{min-height:64px}.brand{display:flex;align-items:center;gap:12px;font-weight:650}.mark{background:#ddc8ff;color:#40227c;padding:1px 8px;border-radius:6px;letter-spacing:-2px;font:bold italic 23px/1.4 system-ui}
+header a{color:#e9e4f3;text-decoration:none}.status{border:1px solid #62596f;border-radius:20px;padding:4px 11px;font-size:13px}.status::before{content:'●';color:#bfa0ff;margin-right:7px}.status[data-ready=true]::before{color:#89dec1}
+main{padding-bottom:48px}.heading{margin:30px 0 20px}h1,h2,p{margin:0}h1{font-size:clamp(29px,4vw,42px);letter-spacing:-.055em;line-height:1.15}h2{font-size:19px;letter-spacing:-.035em}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);background:#eee9f8;border:1px solid #ded5ec;border-radius:12px;padding:16px 0;margin-bottom:20px}
+.metric{padding:0 24px}.metric+.metric{border-left:1px solid #d5cde2}.metric span{display:block;color:#544961;font-size:13px}.metric strong{font-size:25px;line-height:1.25;font-variant-numeric:tabular-nums}
+.workspace{display:grid;grid-template-columns:minmax(0,.93fr) minmax(0,1.3fr);gap:18px}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0}
+form{display:grid;gap:14px}label{display:grid;gap:5px;font-weight:600;font-size:13px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}input,select,button{font:inherit}
+input,select{width:100%;min-width:0;border:1px solid #cfcad8;border-radius:7px;background:white;padding:9px;color:var(--ink)}button,a.action{cursor:pointer;border:0;border-radius:7px;padding:9px 15px;font-weight:650}.primary{background:var(--purple);color:white}.secondary{background:#eeeaf3;color:#4b3b64}
+button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #9a74e2;outline-offset:3px}.drop{width:100%;display:flex;align-items:center;gap:12px;background:#faf8ff;border:1px dashed #aa93c8;border-radius:9px;text-align:left;color:#493168;margin:16px 0}
+.drop:hover,.drop.over{background:#eee5fc;border-color:var(--purple)}.upload-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:#e9dff9;font-size:20px}.drop small{display:block;color:var(--muted);font-weight:400}
+.note,.error{font-size:13px;margin:6px 0 12px}.error{color:#a12739}.note:empty,.error:empty{display:none}.terminal{display:flex;flex-direction:column;background:#252233;color:#f5f3fc;border-color:#312d41}
+.terminal .row{border-bottom:1px solid #433e52;padding-bottom:15px}.terminal a{color:#d7c3ff}.terminal small{color:#c3bacc;overflow-wrap:anywhere}.terminal pre{flex:1;background:#1c1927;border-radius:8px;min-height:175px;height:220px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#dfd9ec;padding:16px;margin:14px 0;font:13px/1.6 'IBM Plex Mono',ui-monospace,monospace}
+.history{margin-top:18px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted)}td:first-child{overflow-wrap:anywhere}.pill{display:inline-block;background:#eeebf2;padding:2px 9px;border-radius:20px}.pill.passed{background:#e2f5eb;color:#166441}.pill.failed,.pill.interrupted{background:#fde8ea;color:#922e41}.pill.running{background:#eae0ff;color:#563299}td a{color:var(--purple);margin-right:12px}.empty{padding:22px 8px;color:var(--muted)}[hidden]{display:none!important}
+.report-viewer{padding:0;width:min(1440px,96vw);max-width:96vw;height:92vh;height:92dvh;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:white}
+.report-viewer[open]{display:flex;flex-direction:column}.report-viewer::backdrop{background:#211c30aa}
+.report-bar{padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}.report-bar small{color:var(--muted);overflow-wrap:anywhere}
+.report-viewer iframe{width:100%;flex:1;min-height:0;border:0}.report-viewer .note{margin:16px}.report-bar a{color:var(--purple)}
+td .secondary{padding:5px 10px;margin-right:12px;white-space:nowrap}body:has(dialog[open]){overflow:hidden}
+@media(max-width:750px){header>div,main{padding-left:16px;padding-right:16px}.workspace{grid-template-columns:1fr}.metric{padding:0 12px}.panel{padding:17px}.heading{margin-top:22px}.terminal pre{flex:auto}.row{flex-wrap:wrap}}
+</style></head>
+<body><header><div><div class="brand"><span class="mark">k6</span> Load test runner</div><span class="status" id="status" role="status">Connecting</span></div></header>
+<main><div class="heading"><h1>Test workspace</h1><a href="#history-title">Run history ↓</a></div>
+<section class="summary" aria-label="Workspace statistics">
+<div class="metric"><span>Available scripts</span><strong id="script-count">—</strong></div>
+<div class="metric"><span>Total runs</span><strong id="run-count">—</strong></div>
+<div class="metric"><span>Passed runs</span><strong id="pass-count">—</strong></div></section>
+<div class="workspace"><section class="panel"><h2>Launch a test</h2>
+<input type="file" id="picker" accept=".js" multiple hidden>
+<button type="button" class="drop" id="drop"><span class="upload-icon" aria-hidden="true">↑</span><span>Choose or drop test files<small>JavaScript (.js) · up to 1 MiB per file</small></span></button>
+<p class="note" role="status" id="upload-note"></p><p class="error" role="alert" id="upload-error"></p>
+<form id="controls"><label>Test script<select id="scripts" required></select></label>
+<div class="fields"><label>Virtual users<input id="vus" type="number" min="1" max="999999" placeholder="Script default"></label>
+<label>Duration<input id="duration" placeholder="e.g. 30s"></label></div>
+<button class="primary" id="start" disabled>Start test</button></form>
+<p class="error" role="alert" id="action-error"></p></section>
+<section class="panel terminal"><div class="row"><h2>Run console</h2><button class="secondary" id="stop" hidden>Stop test</button></div>
+<pre id="console" tabindex="0" aria-label="Console output">Output will appear when you start a test.</pre>
+<div class="row" style="border:0;padding:0"><small id="console-name">No runs yet</small><a id="dashboard" target="_blank" rel="noopener" hidden>Live k6 dashboard ↗</a></div></section></div>
+<section class="panel history"><h2 id="history-title">Run history</h2><div class="scroll"><table><thead><tr><th>Script</th><th>Started</th><th>Result</th><th>Results</th></tr></thead><tbody id="history"></tbody></table></div><p class="empty" id="empty">Loading history…</p></section></main>
+<dialog id="report-viewer" class="report-viewer" aria-labelledby="report-title">
+<div class="row report-bar"><div><h2 id="report-title">Test report</h2><small id="report-run"></small></div>
+<div class="row"><a id="report-download">Download HTML</a><button type="button" class="secondary" id="close-report" autofocus>Close</button></div></div>
+<p class="note" role="status" id="report-message"></p>
+<iframe id="report-frame" title="Saved k6 test results" sandbox="allow-scripts" hidden></iframe>
+</dialog>
+<script>
+const el = id => document.getElementById(id);
+let state = null;
+let pendingAction = false;
+let uploading = false;
+let preferredScript = '';
+let revision = 0;
+let historyKey = '';
+let consoleId = '';
+async function request(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const isText = response.headers.get('Content-Type')?.startsWith('text/plain');
+    throw Error(isText ? await response.text() : 'Request failed (' + response.status + ').');
+  }
+  return response;
+}
+function buttons() {
+  const current = state?.history.find(run => run.id === state.active);
+  el('start').disabled = pendingAction || uploading || !state || !!current || !el('scripts').value;
+  el('stop').hidden = !current;
+  el('stop').disabled = pendingAction || current?.status === 'stopping';
+  el('drop').disabled = uploading;
+}
+let reportRequest;
+async function viewReport(run) {
+  const dialog = el('report-viewer');
+  const frame = el('report-frame');
+  const controller = new AbortController();
+  reportRequest = controller;
+  const url = '/runs/' + run.id + '/report.html';
+  el('report-run').textContent = [run.script, run.status, new Date(run.started).toLocaleString()].join(' · ');
+  el('report-download').href = url;
+  el('report-message').textContent = 'Loading report…';
+  dialog.showModal();
+  try {
+    const response = await request(url, {signal:controller.signal});
+    const report = await response.text();
+    if (controller.signal.aborted) return;
+    // The exported dashboard runs inline JavaScript in an isolated frame.
+    const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src data: blob:; base-uri 'none'; form-action 'none'";
+    frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + report;
+    frame.hidden = false;
+    el('report-message').textContent = '';
+  } catch (error) {
+    if (!controller.signal.aborted) el('report-message').textContent = 'Could not load this report. ' + error.message;
+  }
+}
+el('close-report').onclick = () => el('report-viewer').close();
+el('report-viewer').onclose = () => {
+  reportRequest.abort();
+  el('report-frame').hidden = true;
+  el('report-frame').removeAttribute('srcdoc');
+};
+function showHistory(runs) {
+  const key = JSON.stringify(runs);
+  if (key === historyKey) return;
+  historyKey = key;
+  el('empty').textContent = 'Completed and active tests will appear here.';
+  el('empty').hidden = runs.length > 0;
+  el('history').replaceChildren(...runs.map(run => {
+    const row = document.createElement('tr');
+    row.insertCell().textContent = run.script;
+    row.insertCell().textContent = new Date(run.started).toLocaleString();
+    const status = document.createElement('span');
+    status.className = 'pill ' + run.status;
+    status.textContent = run.status;
+    row.insertCell().append(status);
+    const downloads = row.insertCell();
+    if (run.ended) {
+      const view = document.createElement('button');
+      view.className = 'secondary';
+      view.textContent = 'View report';
+      view.onclick = () => viewReport(run);
+      downloads.append(view);
+    }
+    for (const [file, label] of [['console.log','Log'],['report.html','Download HTML']]) {
+      if (file === 'report.html' && !run.ended) continue;
+      const link = document.createElement('a');
+      link.href = '/runs/' + run.id + '/' + file;
+      link.textContent = label;
+      downloads.append(link);
+    }
+    return row;
+  }));
+}
+async function refresh() {
+  const generation = ++revision;
+  try {
+    const next = await (await request('/api/state')).json();
+    if (generation !== revision) return;
+    state = next;
+    const select = el('scripts');
+    if (JSON.stringify([...select.options].map(o => o.value).filter(Boolean)) !== JSON.stringify(state.scripts) || !select.length) {
+      const previous = select.value;
+      select.replaceChildren(...state.scripts.map(s => new Option(s, s)));
+      if (!select.length) select.add(new Option('Upload a .js test to begin', ''));
+      if (state.scripts.includes(previous)) select.value = previous;
+    }
+    if (state.scripts.includes(preferredScript)) {
+      select.value = preferredScript;
+      preferredScript = '';
+    }
+    el('status').textContent = state.active ? 'Test in progress' : 'Runner ready';
+    el('status').dataset.ready = 'true';
+    el('script-count').textContent = state.scripts.length;
+    el('run-count').textContent = state.history.length;
+    el('pass-count').textContent = state.history.filter(r => r.status === 'passed').length;
+    buttons();
+    showHistory(state.history);
+    const run = state.history.find(r => r.id === state.active) || state.history[0];
+    const dashboard = new URL(location.origin);
+    dashboard.port = state.port;
+    el('dashboard').href = state.dashboard || dashboard.href;
+    el('dashboard').hidden = !state.active;
+    if (run) {
+      el('console-name').textContent = run.script + ' · ' + run.status;
+      const tail = await (await request('/runs/' + run.id + '/tail')).text();
+      if (generation !== revision) return;
+      const output = el('console');
+      const follow = run.id !== consoleId || output.scrollHeight - output.scrollTop - output.clientHeight < 12;
+      if (output.textContent !== tail) output.textContent = tail;
+      if (follow) output.scrollTop = output.scrollHeight;
+      consoleId = run.id;
+    }
+  } catch (e) {
+    if (generation !== revision) return;
+    state = null;
+    el('status').textContent = 'Connection interrupted';
+    el('status').dataset.ready = 'false';
+    buttons();
+  }
+}
+async function upload(files) {
+  if (uploading || !files.length) return;
+  uploading = true;
+  buttons();
+  const saved = [], errors = [];
+  el('upload-error').textContent = '';
+  for (const file of files) {
+    el('upload-note').textContent = 'Uploading ' + file.name + '…';
+    try {
+      if (!file.name.endsWith('.js') || !file.size || file.size > 1048576)
+        throw Error('Choose a nonempty .js file up to 1 MiB.');
+      const response = await request('/api/upload', {method:'POST', body:file, headers:{
+        'X-K6-UI':'1', 'X-Filename':encodeURIComponent(file.name), 'Content-Type':'application/octet-stream'}});
+      saved.push((await response.json()).script);
+    } catch (e) { errors.push(file.name + ' — ' + e.message); }
+  }
+  preferredScript = saved[0] || '';
+  el('upload-note').textContent = saved.length ? 'Uploaded ' + saved.length + (saved.length === 1 ? ' file.' : ' files.') : '';
+  el('upload-error').textContent = errors.join(' ');
+  el('picker').value = '';
+  await refresh();
+  uploading = false;
+  buttons();
+}
+el('drop').onclick = () => el('picker').click();
+el('picker').onchange = e => upload([...e.target.files]);
+el('drop').ondragover = e => { e.preventDefault(); el('drop').classList.add('over'); };
+el('drop').ondragleave = () => el('drop').classList.remove('over');
+el('drop').ondrop = e => { e.preventDefault(); el('drop').classList.remove('over'); upload([...e.dataTransfer.files]); };
+async function action(path, data) {
+  pendingAction = true;
+  buttons();
+  el('action-error').textContent = '';
+  try {
+    await request('/api/' + path, {method:'POST', headers:{'X-K6-UI':'1','Content-Type':'application/json'}, body:JSON.stringify(data)});
+  } catch (e) { el('action-error').textContent = e.message; }
+  await refresh();
+  pendingAction = false;
+  buttons();
+}
+el('controls').onsubmit = e => {
+  e.preventDefault();
+  action('start', {script:el('scripts').value, vus:el('vus').value, duration:el('duration').value});
+};
+el('stop').onclick = () => action('stop', {id:state?.active});
+async function poll() { await refresh(); setTimeout(poll, 1500); }
+poll();
+</script></body></html>

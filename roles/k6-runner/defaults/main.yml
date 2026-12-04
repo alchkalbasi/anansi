@@ -1,0 +1,13 @@
+---
+k6_project_dir: /opt/k6-runner
+k6_scripts_dir: /srv/k6/scripts
+k6_uploads_dir: /srv/k6/uploads
+k6_runs_dir: /srv/k6/runs
+k6_bind_address: 127.0.0.1
+k6_ui_port: 8080
+k6_dashboard_port: 5665
+# Set to the dashboard's HTTPS origin when using a reverse proxy.
+k6_dashboard_url: ""
+k6_image: grafana/k6:1.8.2
+k6_python_image: python:3.13.12-alpine3.23
+k6_nginx_image: nginx:1.28.2-alpine

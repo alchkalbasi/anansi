@@ -1,0 +1,41 @@
+services:
+  runner:
+    image: local/k6-runner:{{ k6_build_tag }}
+    pull_policy: never
+    build:
+      context: ./app
+      args:
+        K6_IMAGE: {{ k6_image | to_json }}
+        PYTHON_IMAGE: {{ k6_python_image | to_json }}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      DASHBOARD_URL: {{ k6_dashboard_url | to_json }}
+      DASHBOARD_PORT: "{{ k6_dashboard_port }}"
+    volumes:
+      - type: bind
+        source: {{ k6_scripts_dir | to_json }}
+        target: /scripts
+        read_only: true
+      - type: bind
+        source: {{ k6_uploads_dir | to_json }}
+        target: /uploads
+      - type: bind
+        source: {{ k6_runs_dir | to_json }}
+        target: /runs
+  proxy:
+    image: {{ k6_nginx_image | to_json }}
+    restart: unless-stopped
+    depends_on: [runner]
+    ports:
+      - "{{ k6_bind_address }}:{{ k6_ui_port }}:8080"
+      - "{{ k6_bind_address }}:{{ k6_dashboard_port }}:5665"
+    volumes:
+      - ./proxy:/etc/nginx/conf.d:ro
+    labels:
+      config-checksum: "{{ lookup('file', role_path ~ '/files/nginx.conf') | hash('sha256') }}"

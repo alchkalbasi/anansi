@@ -32,6 +32,9 @@ Each role keeps its own documentation, defaults, templates, files, and task
 entry point. Start with the role-specific `README.md` and
 `defaults/main.yml` before deploying it.
 
+Deploy the [self-hosted k6 runner](roles/k6-runner/README.md) with the dedicated
+[k6-runner.yml](k6-runner.yml) playbook.
+
 ## Requirements
 
 - Ansible installed on the control machine.
