@@ -1,0 +1,66 @@
+---
+- name: Require a vaulted htpasswd entry and distinct published ports
+  ansible.builtin.assert:
+    that:
+      - vault_k6_htpasswd is defined
+      - vault_k6_htpasswd is match('^[A-Za-z0-9_.-]+:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}\Z')
+      - k6_ui_port | int != k6_dashboard_port | int
+    fail_msg: Configure vault_k6_htpasswd and distinct UI and dashboard ports.
+  no_log: true
+
+- name: Prepare project and persistent storage
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ k6_project_dir }}", owner: root, mode: '0700' }
+    - { path: "{{ k6_project_dir }}/app", owner: root, mode: '0755' }
+    - { path: "{{ k6_project_dir }}/proxy", owner: root, mode: '0755' }
+    - { path: "{{ k6_scripts_dir }}", owner: root, mode: '0755' }
+    - { path: "{{ k6_uploads_dir }}", owner: '10001', mode: '0700' }
+    - { path: "{{ k6_runs_dir }}", owner: '10001', mode: '0700' }
+
+- name: Install runner sources
+  ansible.builtin.copy:
+    src: "app/{{ item }}"
+    dest: "{{ k6_project_dir }}/app/{{ item }}"
+    mode: '0644'
+  loop:
+    - Dockerfile
+    - app.py
+    - index.html
+
+- name: Install proxy configuration
+  ansible.builtin.copy:
+    src: nginx.conf
+    dest: "{{ k6_project_dir }}/proxy/default.conf"
+    mode: '0644'
+
+- name: Install password verifier outside the image build context
+  ansible.builtin.copy:
+    content: "{{ vault_k6_htpasswd }}\n"
+    dest: "{{ k6_project_dir }}/proxy/htpasswd"
+    mode: '0644'
+  no_log: true
+  diff: false
+
+- name: Compute image tag from build inputs
+  ansible.builtin.set_fact:
+    k6_build_tag: "{{ [k6_image, k6_python_image, lookup('file', role_path ~ '/files/app/Dockerfile', rstrip=false),
+      lookup('file', role_path ~ '/files/app/app.py', rstrip=false), lookup('file', role_path ~ '/files/app/index.html', rstrip=false)]
+      | to_json | hash('sha256') }}"
+
+- name: Install Compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ k6_project_dir }}/compose.yml"
+    mode: '0600'
+
+- name: Reconcile Compose services
+  community.docker.docker_compose_v2:
+    project_src: "{{ k6_project_dir }}"
+    project_name: k6-runner
+    state: present

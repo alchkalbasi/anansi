@@ -1,0 +1,7 @@
+---
+k6_scripts_dir: /srv/k6/scripts
+k6_uploads_dir: /srv/k6/uploads
+k6_runs_dir: /srv/k6/runs
+k6_bind_address: 127.0.0.1
+k6_ui_port: 8080
+k6_dashboard_port: 5665
