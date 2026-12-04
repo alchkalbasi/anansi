@@ -1,6 +1,0 @@
----
-- name: Deploy the k6 runner and web UI
-  hosts: k6_runners
-  become: true
-  roles:
-    - role: k6-runner

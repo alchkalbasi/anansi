@@ -36,6 +36,12 @@ Open [the runner UI](http://127.0.0.1:8080), sign in, and click **Choose or drop
 
 The live dashboard opens on its own authenticated port during a run. Close the dashboard tab when finished, since an open subscriber can delay k6's exit. Stop requests send SIGINT and allow 15 seconds for report export before killing a remaining process. [Grafana k6 dashboard documentation](https://grafana.com/docs/k6/latest/results-output/web-dashboard/)
 
+## Choosing the target host
+
+Enter an HTTP or HTTPS origin in **Target host**, for example `https://stage.example.com:8443`. The k6 container must be able to reach it. The runner passes the origin without a trailing slash as `__ENV.BASE_URL` for that run. Use it when building request URLs, for example `http.get(__ENV.BASE_URL + '/health')`. Scripts with hard-coded URLs continue to use those URLs. A blank field leaves the script's usual target in effect.
+
+The example [smoke.js](examples/smoke.js) sends a GET to the selected origin each iteration. With no target configured, it runs its console smoke check.
+
 ## Configuration and storage
 
 Set overrides in `inventories/k6/group_vars/k6_runners/main.yml`. See [role defaults](defaults/main.yml) for image pins, the project directory, both host ports and storage paths. For remote browser access, put both listeners behind HTTPS and set `k6_dashboard_url` to the external dashboard origin. Basic authentication requires encrypted transport outside loopback.
