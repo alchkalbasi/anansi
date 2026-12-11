@@ -1,0 +1,13 @@
+---
+- name: Template the Compose .env file
+  ansible.builtin.template:
+    src: .env.j2
+    dest: "{{ nemotron_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: 'docker compose -p nemotron --env-file %s -f "{{ nemotron_dir }}/compose.yml" config --quiet'
+  diff: false
+  no_log: true
+  tags:
+    - env-file

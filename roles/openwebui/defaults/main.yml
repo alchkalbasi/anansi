@@ -3,6 +3,7 @@ openwebui_dir: /opt/openwebui
 openwebui_image: ghcr.io/open-webui/open-webui:v0.14.0
 openwebui_bind_host: 127.0.0.1
 openwebui_port: 3000
+openwebui_restart_policy: unless-stopped
 openwebui_startup_timeout: 600
 
 # Runs on the same Linux host as Nemotron by default.

@@ -1,0 +1,40 @@
+services:
+  nemotron:
+    image: ${NEMOTRON_IMAGE}
+    shm_size: 16gb
+    environment:
+      - HF_HOME=/cache
+      - HF_TOKEN=${NEMOTRON_HF_TOKEN}
+    ports:
+      - "127.0.0.1:${NEMOTRON_PORT}:8000"
+    volumes:
+      - hf-cache:/cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: ${NEMOTRON_GPU_COUNT}
+              capabilities: [gpu]
+    command: >-
+      "${NEMOTRON_MODEL}"
+      --revision "${NEMOTRON_REVISION}"
+      --served-model-name "${NEMOTRON_SERVED_NAME}"
+      --tensor-parallel-size ${NEMOTRON_GPU_COUNT}
+      --host 0.0.0.0
+      --port 8000
+      ${NEMOTRON_VLLM_ARGS}
+    restart: ${NEMOTRON_RESTART_POLICY}
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: ${NEMOTRON_STARTUP_TIMEOUT}s
+
+volumes:
+  hf-cache:

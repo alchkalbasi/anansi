@@ -1,0 +1,73 @@
+---
+- name: Validate Nemotron settings
+  ansible.builtin.assert:
+    that:
+      - nemotron_dir is match('^/[^/]+')
+      - nemotron_device in ['gpu', 'cpu']
+      - nemotron_served_name | length > 0
+      - nemotron_port | string is match('^[1-9][0-9]*$')
+      - nemotron_port | int <= 65535
+      - nemotron_startup_timeout | string is match('^[1-9][0-9]*$')
+
+- name: Validate CPU settings
+  ansible.builtin.assert:
+    that:
+      - nemotron_cpu_model_url is match('^https://')
+      - nemotron_cpu_sha256 is match('^[a-f0-9]{64}$')
+      - nemotron_cpu_context | string is match('^[1-9][0-9]*$')
+      - nemotron_cpu_threads | string is match('^[1-9][0-9]*$')
+  when: nemotron_device == 'cpu'
+
+- name: Validate GPU settings
+  ansible.builtin.assert:
+    that:
+      - nemotron_gpu_count | string is match('^[1-9][0-9]*$')
+      - nemotron_model | length > 0
+      - nemotron_revision | length > 0
+      - nemotron_vllm_args is sequence and nemotron_vllm_args is not string and nemotron_vllm_args is not mapping
+  when: nemotron_device == 'gpu'
+
+- name: List NVIDIA GPUs
+  ansible.builtin.command: nvidia-smi --query-gpu=uuid --format=csv,noheader
+  when: nemotron_device == 'gpu'
+  register: _nemotron_gpus
+  changed_when: false
+  check_mode: false
+
+- name: Check GPU count before downloading weights
+  when: nemotron_device == 'gpu'
+  ansible.builtin.assert:
+    that:
+      - _nemotron_gpus.stdout_lines | length >= nemotron_gpu_count | int
+    fail_msg: >-
+      Requested {{ nemotron_gpu_count }} GPUs but nvidia-smi found
+      {{ _nemotron_gpus.stdout_lines | length }}. Check the hardware and model requirements.
+
+- name: Create private Compose directory
+  ansible.builtin.file:
+    path: "{{ nemotron_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Download and verify CPU model
+  ansible.builtin.get_url:
+    url: "{{ nemotron_cpu_model_url }}"
+    checksum: "sha256:{{ nemotron_cpu_sha256 }}"
+    dest: "{{ nemotron_dir }}/{{ nemotron_cpu_sha256 }}.gguf"
+    tmp_dest: "{{ nemotron_dir }}"
+    timeout: 120
+    mode: "0644"
+  when: nemotron_device == 'cpu' and not ansible_check_mode
+
+- name: Copy the Compose file
+  ansible.builtin.copy:
+    src: "{{ nemotron_compose_file }}"
+    dest: "{{ nemotron_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  tags:
+    - compose-file

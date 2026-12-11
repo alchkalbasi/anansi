@@ -42,14 +42,18 @@ cpu01 ansible_host=192.0.2.10 ansible_user=ubuntu nemotron_device=cpu
 gpu01 ansible_host=192.0.2.11 ansible_user=ubuntu nemotron_device=gpu
 ```
 
-Use the [standalone playbook](../../nemotron.yml) to run just this role.
+Use the `nemotron` tag in [playbook.yml](../../playbook.yml) and limit the target hosts.
+The role copies [GPU Compose](files/compose.yml) or [CPU Compose](files/compose.cpu.yml)
+to `compose.yml` and renders [the environment template](templates/.env.j2)
+as a root-only `.env` beside it. Both modes use `nemotron_restart_policy`
+(default `unless-stopped`).
 Check mode skips downloads, startup and API verification.
 
 ### CPU
 
 ```bash
-ansible-playbook -i inventories/nemotron.ini nemotron.yml --limit cpu01 --check
-ansible-playbook -i inventories/nemotron.ini nemotron.yml --limit cpu01
+ansible-playbook -i inventories/nemotron.ini playbook.yml --ask-vault-pass --tags nemotron --limit cpu01 --check
+ansible-playbook -i inventories/nemotron.ini playbook.yml --ask-vault-pass --tags nemotron --limit cpu01
 ```
 
 Ansible verifies the [GGUF SHA-256](https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF/blob/main/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf)
@@ -67,8 +71,8 @@ with `sudo docker run --rm --gpus all ubuntu:24.04 nvidia-smi`.
 Then run on the controller
 
 ```bash
-ansible-playbook -i inventories/nemotron.ini nemotron.yml --limit gpu01 --check
-ansible-playbook -i inventories/nemotron.ini nemotron.yml --limit gpu01
+ansible-playbook -i inventories/nemotron.ini playbook.yml --ask-vault-pass --tags nemotron --limit gpu01 --check
+ansible-playbook -i inventories/nemotron.ini playbook.yml --ask-vault-pass --tags nemotron --limit gpu01
 ```
 
 vLLM downloads weights into a persistent Docker volume. The GPU count
@@ -76,7 +80,7 @@ sets both the container reservation and tensor parallelism. When changing
 checkpoints, review `nemotron_model`, `nemotron_revision`, `nemotron_image`,
 `nemotron_served_name` and `nemotron_vllm_args` together. If needed, store
 `nemotron_hf_token` in Ansible Vault. Docker administrators can read it
-in the container environment and root can read it in the Compose file.
+in the container environment and root can read it in `.env`.
 
 ## Test inference
 

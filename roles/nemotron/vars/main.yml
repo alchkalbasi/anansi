@@ -1,0 +1,2 @@
+---
+nemotron_compose_file: "{{ 'compose.cpu.yml' if nemotron_device == 'cpu' else 'compose.yml' }}"

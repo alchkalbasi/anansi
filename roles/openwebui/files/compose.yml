@@ -1,0 +1,28 @@
+services:
+  openwebui:
+    image: ${OPENWEBUI_IMAGE}
+    network_mode: host
+    environment:
+      - HOST=${OPENWEBUI_BIND_HOST}
+      - PORT=${OPENWEBUI_PORT}
+      - WEBUI_AUTH=True
+      - ENABLE_SIGNUP=${OPENWEBUI_ENABLE_SIGNUP}
+      - ENABLE_PERSISTENT_CONFIG=${OPENWEBUI_PERSISTENT_CONFIG}
+      - ENABLE_OLLAMA_API=False
+      - ENABLE_OPENAI_API=True
+      - OPENAI_API_BASE_URL=${OPENWEBUI_API_BASE_URL}
+      - OPENAI_API_KEY=${OPENWEBUI_API_KEY}
+      - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
+    volumes:
+      - ./data:/app/backend/data
+    restart: ${OPENWEBUI_RESTART_POLICY}
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${OPENWEBUI_PORT}/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: ${OPENWEBUI_STARTUP_TIMEOUT}s

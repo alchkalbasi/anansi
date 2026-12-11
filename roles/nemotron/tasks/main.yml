@@ -1,100 +1,24 @@
 ---
-- name: Validate Nemotron settings
-  ansible.builtin.assert:
-    that:
-      - nemotron_dir is match('^/[^/]+')
-      - nemotron_device in ['gpu', 'cpu']
-      - nemotron_served_name | length > 0
-      - nemotron_port | string is match('^[1-9][0-9]*$')
-      - nemotron_port | int <= 65535
-      - nemotron_startup_timeout | string is match('^[1-9][0-9]*$')
-
-- name: Validate CPU settings
-  ansible.builtin.assert:
-    that:
-      - nemotron_cpu_model_url is match('^https://')
-      - nemotron_cpu_sha256 is match('^[a-f0-9]{64}$')
-      - nemotron_cpu_context | string is match('^[1-9][0-9]*$')
-      - nemotron_cpu_threads | string is match('^[1-9][0-9]*$')
-  when: nemotron_device == 'cpu'
-
-- name: Validate GPU settings
-  ansible.builtin.assert:
-    that:
-      - nemotron_gpu_count | string is match('^[1-9][0-9]*$')
-      - nemotron_model | length > 0
-      - nemotron_revision | length > 0
-      - nemotron_vllm_args is sequence and nemotron_vllm_args is not string and nemotron_vllm_args is not mapping
-  when: nemotron_device == 'gpu'
+# tasks file for nemotron
 
 - name: Check Docker Compose availability
   ansible.builtin.command: docker compose version
   changed_when: false
   check_mode: false
+  tags:
+    - check-docker
 
-- name: List NVIDIA GPUs
-  ansible.builtin.command: nvidia-smi --query-gpu=uuid --format=csv,noheader
-  when: nemotron_device == 'gpu'
-  register: _nemotron_gpus
-  changed_when: false
-  check_mode: false
+- name: Preparation
+  ansible.builtin.import_tasks: prepare.yml
+  tags:
+    - prepare
 
-- name: Check GPU count before downloading weights
-  when: nemotron_device == 'gpu'
-  ansible.builtin.assert:
-    that:
-      - _nemotron_gpus.stdout_lines | length >= nemotron_gpu_count | int
-    fail_msg: >-
-      Requested {{ nemotron_gpu_count }} GPUs but nvidia-smi found
-      {{ _nemotron_gpus.stdout_lines | length }}. Check the hardware and model requirements.
+- name: Configuration
+  ansible.builtin.import_tasks: configure.yml
+  tags:
+    - configure
 
-- name: Create private Compose directory
-  ansible.builtin.file:
-    path: "{{ nemotron_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
-
-- name: Download and verify CPU model
-  ansible.builtin.get_url:
-    url: "{{ nemotron_cpu_model_url }}"
-    checksum: "sha256:{{ nemotron_cpu_sha256 }}"
-    dest: "{{ nemotron_dir }}/{{ nemotron_cpu_sha256 }}.gguf"
-    tmp_dest: "{{ nemotron_dir }}"
-    timeout: 120
-    mode: "0644"
-  when: nemotron_device == 'cpu' and not ansible_check_mode
-
-- name: Install Nemotron Compose configuration
-  ansible.builtin.template:
-    src: compose.yml.j2
-    dest: "{{ nemotron_dir }}/compose.yml"
-    owner: root
-    group: root
-    mode: "0600"
-    validate: docker compose -p nemotron -f %s config --quiet
-  diff: false
-  no_log: true
-
-- name: Start Nemotron and wait for model readiness
-  community.docker.docker_compose_v2:
-    project_src: "{{ nemotron_dir }}"
-    project_name: nemotron
-    files: [compose.yml]
-    pull: missing
-    state: present
-    wait: true
-    wait_timeout: "{{ nemotron_startup_timeout | int }}"
-  when: not ansible_check_mode
-
-- name: Verify the expected model is advertised on the host
-  ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ nemotron_port }}/v1/models"
-    use_proxy: false
-    status_code: 200
-  register: _nemotron_models
-  failed_when: >-
-    _nemotron_models.status != 200 or
-    nemotron_served_name not in (_nemotron_models.json.data | map(attribute='id') | list)
-  when: not ansible_check_mode
+- name: Deploy
+  ansible.builtin.import_tasks: deploy.yml
+  tags:
+    - deploy

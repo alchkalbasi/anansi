@@ -1,0 +1,22 @@
+---
+- name: Start Nemotron and wait for model readiness
+  community.docker.docker_compose_v2:
+    project_src: "{{ nemotron_dir }}"
+    project_name: nemotron
+    files: [compose.yml]
+    pull: missing
+    state: present
+    wait: true
+    wait_timeout: "{{ nemotron_startup_timeout | int }}"
+  when: not ansible_check_mode
+
+- name: Verify the expected model is advertised on the host
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nemotron_port }}/v1/models"
+    use_proxy: false
+    status_code: 200
+  register: _nemotron_models
+  failed_when: >-
+    _nemotron_models.status != 200 or
+    nemotron_served_name not in (_nemotron_models.json.data | map(attribute='id') | list)
+  when: not ansible_check_mode

@@ -5,22 +5,48 @@
   gather_facts: false
   vars_files:
     - ../defaults/main.yml
+    - ../vars/main.yml
   tasks:
-    - name: Parse rendered configuration with Docker Compose
-      ansible.builtin.command:
-        cmd: docker compose -p nemotron -f - config --format json
-        stdin: "{{ lookup('ansible.builtin.template', '../templates/compose.yml.j2') }}"
-      changed_when: false
-      vars:
-        nemotron_device: "{{ item }}"
-      loop: [gpu, cpu]
-      register: rendered
+    - name: Create temporary configuration directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: config_dir
+
+    - name: Validate Compose settings
+      block:
+        - name: Render Compose environment
+          ansible.builtin.template:
+            src: ../templates/.env.j2
+            dest: "{{ config_dir.path }}/{{ item }}.env"
+            mode: "0600"
+          no_log: true
+          vars:
+            nemotron_device: "{{ item }}"
+          loop: [gpu, cpu]
+
+        - name: Parse configuration with Docker Compose
+          ansible.builtin.command: >-
+            docker compose -p nemotron --env-file "{{ config_dir.path }}/{{ item }}.env"
+            -f "{{ playbook_dir }}/../files/{{ nemotron_compose_file }}" config --format json
+          changed_when: false
+          no_log: true
+          vars:
+            nemotron_device: "{{ item }}"
+          loop: [gpu, cpu]
+          register: rendered
+      always:
+        - name: Remove temporary configuration
+          ansible.builtin.file:
+            path: "{{ config_dir.path }}"
+            state: absent
 
     - name: Check GPU mapping, cache, arguments and port
       vars:
         service: "{{ (rendered.results[0].stdout | from_json).services.nemotron }}"
       ansible.builtin.assert:
         that:
+          - service.restart == nemotron_restart_policy
+          - service.image == nemotron_image
           - service.deploy.resources.reservations.devices[0].count | int == nemotron_gpu_count | int
           - service.command[0] == nemotron_model
           - service.command[6] == nemotron_gpu_count | string
@@ -28,13 +54,14 @@
           - service.ports[0].host_ip == '127.0.0.1'
           - service.ports[0].published | int == nemotron_port | int
           - service.volumes[0].target == service.environment.HF_HOME
-          - service.environment.HF_TOKEN | default('') == nemotron_hf_token
+          - service.environment.HF_TOKEN | default('') | replace('$$', '$') == nemotron_hf_token
 
     - name: Check CPU mode has no GPU or token dependency
       vars:
         service: "{{ (rendered.results[1].stdout | from_json).services.nemotron }}"
       ansible.builtin.assert:
         that:
+          - service.restart == nemotron_restart_policy
           - service.image == nemotron_cpu_image
           - service.deploy is undefined
           - service.environment is undefined

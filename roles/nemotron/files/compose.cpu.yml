@@ -1,0 +1,32 @@
+services:
+  nemotron:
+    image: ${NEMOTRON_IMAGE}
+    ports:
+      - "127.0.0.1:${NEMOTRON_PORT}:8000"
+    volumes:
+      - ./${NEMOTRON_CPU_SHA256}.gguf:/model.gguf:ro
+    command:
+      - --model
+      - /model.gguf
+      - --alias
+      - ${NEMOTRON_SERVED_NAME}
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --gpu-layers
+      - "0"
+      - --threads
+      - ${NEMOTRON_CPU_THREADS}
+      - --ctx-size
+      - ${NEMOTRON_CPU_CONTEXT}
+      - --parallel
+      - "1"
+      - --jinja
+    restart: ${NEMOTRON_RESTART_POLICY}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: ${NEMOTRON_STARTUP_TIMEOUT}s
