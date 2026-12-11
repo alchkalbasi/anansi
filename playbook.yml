@@ -1,160 +1,160 @@
-# - name: Deploy Garage
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - garage
-#   tags:
-#     - garage
-# - name: Deploy Vaultwarden
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - vaultwarden
-#   tags:
-#     - vaultwarden
-# - name: Deploy RustFS
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - rustFS
-#   tags:
-#     - rustfs
-# - name: Deploy InfluxDB
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - observability/influxDB
-#   tags:
-#     - influxdb
-#     - observability
-# - name: Deploy Telegraf
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - observability/telegraf-docker
-#   tags:
-#     - telegraf-docker
-#     - observability
-# - name: Deploy GitLab
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - gitlab/gitlab-omnibus
-#   tags:
-#     - gitlab
-#     - omnibus
-# - name: Deploy GitLab Runner
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - gitlab/gitlab-runner
-#   tags:
-#     - gitlab
-#     - runner
-# - name: Deploy Jitsi
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - jitsi
-#   tags:
-#     - jitsi
-# - name: Deploy Confluence
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - confluence
-#   tags:
-#     - confluence
-# - name: Deploy Jira
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - jira
-#   tags:
-#     - jira
-# - name: Setup System Role
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - setup/system-setup
-#   tags:
-#     - system-setup
-# - name: Install and configure kubectl
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - kubectl
-#   tags:
-#     - kubectl
-# - name: Install and configure kind
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - kind
-#   tags:
-#     - kind
-# - name: Install and configure minikube
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - minikube
-#   tags:
-#     - minikube
-# - name: Install, configure, and create k3d cluster
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - k3d
-#   tags:
-#     - k3d
+- name: Deploy Garage
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - garage
+  tags:
+    - garage
+- name: Deploy Vaultwarden
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - vaultwarden
+  tags:
+    - vaultwarden
+- name: Deploy RustFS
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - rustFS
+  tags:
+    - rustfs
+- name: Deploy InfluxDB
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - observability/influxDB
+  tags:
+    - influxdb
+    - observability
+- name: Deploy Telegraf
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - observability/telegraf-docker
+  tags:
+    - telegraf-docker
+    - observability
+- name: Deploy GitLab
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - gitlab/gitlab-omnibus
+  tags:
+    - gitlab
+    - omnibus
+- name: Deploy GitLab Runner
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - gitlab/gitlab-runner
+  tags:
+    - gitlab
+    - runner
+- name: Deploy Jitsi
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - jitsi
+  tags:
+    - jitsi
+- name: Deploy Confluence
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - confluence
+  tags:
+    - confluence
+- name: Deploy Jira
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - jira
+  tags:
+    - jira
+- name: Setup System Role
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - setup/system-setup
+  tags:
+    - system-setup
+- name: Install and configure kubectl
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - kubectl
+  tags:
+    - kubectl
+- name: Install and configure kind
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - kind
+  tags:
+    - kind
+- name: Install and configure minikube
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - minikube
+  tags:
+    - minikube
+- name: Install, configure, and create k3d cluster
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - k3d
+  tags:
+    - k3d
 
-# - name: bootstrap and setup Linux servers
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   serial: 1
-#   roles:
-#     - setup/server-setup
-#   tags:
-#     - server-setup
+- name: bootstrap and setup Linux servers
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  roles:
+    - setup/server-setup
+  tags:
+    - server-setup
 
-# - name: Apply Linux hardening
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   serial: 1
-#   roles:
-#     - linux-hardening
-# - name: Install ans Configure Docker
-#   hosts: all
-#   gather_facts: true
-#   become: true
-#   roles:
-#     - docker
-#   tags:
-#     - docker
-# - name: Harden standalone Proxmox hosts
-#   hosts: all
-#   gather_facts: false
-#   become: true
-#   serial: 1
-#   roles:
-#     - proxmox-hardening
+- name: Apply Linux hardening
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  roles:
+    - linux-hardening
+- name: Install ans Configure Docker
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - docker
+  tags:
+    - docker
+- name: Harden standalone Proxmox hosts
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: 1
+  roles:
+    - proxmox-hardening
 
 - name: Deploy the k6 runner and web UI
   hosts: all
@@ -163,3 +163,20 @@
     - role: k6-runner
   tags:
     - k6-runner
+
+- name: Serve NVIDIA Nemotron
+  hosts: all
+  become: true
+  roles:
+    - nemotron
+  tags:
+    - nemotron
+
+- name: Deploy Open WebUI
+  hosts: openwebui
+  gather_facts: true
+  become: true
+  roles:
+    - openwebui
+  tags:
+    - openwebui

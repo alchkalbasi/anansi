@@ -1,0 +1,14 @@
+---
+openwebui_dir: /opt/openwebui
+openwebui_image: ghcr.io/open-webui/open-webui:v0.14.0
+openwebui_bind_host: 127.0.0.1
+openwebui_port: 3000
+openwebui_startup_timeout: 600
+
+# Runs on the same Linux host as Nemotron by default.
+openwebui_api_base_url: "http://127.0.0.1:{{ nemotron_port | default(8000) }}/v1"
+openwebui_api_key: unused
+# Keep signup enabled for the first administrator, then set false and rerun.
+openwebui_enable_signup: true
+# Inventory settings remain authoritative after container restarts.
+openwebui_persistent_config: false

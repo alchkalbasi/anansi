@@ -22,6 +22,8 @@ networking, observability, and collaboration platforms.
 - **Applications and services:** Jitsi, Confluence, Mattermost, NetBox,
   3x-ui, MinIO, RustFS, Garage, [Vaultwarden](roles/vaultwarden/README.md)
   (company password manager), and web services.
+- **AI inference:** [NVIDIA Nemotron](roles/nemotron/README.md) on CPU (llama.cpp) or NVIDIA GPUs (vLLM) with Docker Compose.
+- **AI chat interface:** [Open WebUI](roles/openwebui/README.md) for Nemotron and other OpenAI-compatible APIs.
 - **Databases:** MySQL and PostgreSQL master/slave replication roles.
 - **DevOps platforms:** GitLab, GitLab Runner, and the ELK stack.
 - **Kubernetes tooling:** `kubectl` installation, shell integration, and

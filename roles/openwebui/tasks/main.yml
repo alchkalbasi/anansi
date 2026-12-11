@@ -1,0 +1,62 @@
+---
+- name: Validate Open WebUI settings
+  ansible.builtin.assert:
+    that:
+      - ansible_system == 'Linux'
+      - openwebui_dir is match('^/[^/]+')
+      - openwebui_image | length > 0
+      - openwebui_bind_host in ['127.0.0.1', '0.0.0.0']
+      - openwebui_port | string is match('^[1-9][0-9]*$')
+      - openwebui_port | int <= 65535
+      - openwebui_startup_timeout | string is match('^[1-9][0-9]*$')
+      - openwebui_api_base_url is match('^https?://[^\s;]+/v1$')
+      - openwebui_api_key is string
+      - "';' not in openwebui_api_key"
+    fail_msg: >-
+      Open WebUI requires Linux, an absolute installation directory, valid ports,
+      and one OpenAI-compatible endpoint ending in /v1.
+
+- name: Check Docker Compose availability
+  ansible.builtin.command: docker compose version
+  changed_when: false
+  check_mode: false
+
+- name: Create private Open WebUI directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ openwebui_dir }}"
+    - "{{ openwebui_dir }}/data"
+
+- name: Install Open WebUI Compose configuration
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ openwebui_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: docker compose -p openwebui -f %s config --quiet
+  diff: false
+  no_log: true
+
+- name: Start Open WebUI and wait for readiness
+  community.docker.docker_compose_v2:
+    project_src: "{{ openwebui_dir }}"
+    project_name: openwebui
+    files: [compose.yml]
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: "{{ openwebui_startup_timeout | int }}"
+  when: not ansible_check_mode
+
+- name: Verify Open WebUI on the host
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ openwebui_port }}/health"
+    use_proxy: false
+    status_code: 200
+  when: not ansible_check_mode

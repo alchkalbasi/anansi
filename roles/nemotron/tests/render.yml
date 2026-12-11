@@ -1,0 +1,48 @@
+---
+- name: Validate Compose without a GPU or a running Docker daemon
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../defaults/main.yml
+  tasks:
+    - name: Parse rendered configuration with Docker Compose
+      ansible.builtin.command:
+        cmd: docker compose -p nemotron -f - config --format json
+        stdin: "{{ lookup('ansible.builtin.template', '../templates/compose.yml.j2') }}"
+      changed_when: false
+      vars:
+        nemotron_device: "{{ item }}"
+      loop: [gpu, cpu]
+      register: rendered
+
+    - name: Check GPU mapping, cache, arguments and port
+      vars:
+        service: "{{ (rendered.results[0].stdout | from_json).services.nemotron }}"
+      ansible.builtin.assert:
+        that:
+          - service.deploy.resources.reservations.devices[0].count | int == nemotron_gpu_count | int
+          - service.command[0] == nemotron_model
+          - service.command[6] == nemotron_gpu_count | string
+          - service.command[11:] == nemotron_vllm_args
+          - service.ports[0].host_ip == '127.0.0.1'
+          - service.ports[0].published | int == nemotron_port | int
+          - service.volumes[0].target == service.environment.HF_HOME
+          - service.environment.HF_TOKEN | default('') == nemotron_hf_token
+
+    - name: Check CPU mode has no GPU or token dependency
+      vars:
+        service: "{{ (rendered.results[1].stdout | from_json).services.nemotron }}"
+      ansible.builtin.assert:
+        that:
+          - service.image == nemotron_cpu_image
+          - service.deploy is undefined
+          - service.environment is undefined
+          - service.command[3] == 'nemotron-3-nano-4b'
+          - service.command[8:10] == ['--gpu-layers', '0']
+          - service.command[11] == nemotron_cpu_threads | string
+          - service.command[13] == nemotron_cpu_context | string
+          - service.volumes[0].read_only
+          - service.volumes[0].source.endswith(nemotron_cpu_sha256 + '.gguf')
+          - service.ports[0].host_ip == '127.0.0.1'
+          - service.ports[0].published | int == nemotron_port | int
