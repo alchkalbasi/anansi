@@ -173,7 +173,7 @@
     - nemotron
 
 - name: Deploy Open WebUI
-  hosts: openwebui
+  hosts: all
   gather_facts: true
   become: true
   roles:

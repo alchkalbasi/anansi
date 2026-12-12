@@ -5,9 +5,13 @@ openwebui_bind_host: 127.0.0.1
 openwebui_port: 3000
 openwebui_restart_policy: unless-stopped
 openwebui_startup_timeout: 600
+openwebui_offline_mode: false
+openwebui_chat_background_tasks: true
+openwebui_default_model_metadata: {}
 
-# Runs on the same Linux host as Nemotron by default.
-openwebui_api_base_url: "http://127.0.0.1:{{ nemotron_port | default(8000) }}/v1"
+# Both Compose projects join this network on the same Docker host.
+openwebui_network_name: "{{ nemotron_network_name | default('nemotron') }}"
+openwebui_api_base_url: "http://nemotron:8000/v1"
 openwebui_api_key: unused
 # Keep signup enabled for the first administrator, then set false and rerun.
 openwebui_enable_signup: true

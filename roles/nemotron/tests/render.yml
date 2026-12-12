@@ -47,6 +47,11 @@
         that:
           - service.restart == nemotron_restart_policy
           - service.image == nemotron_image
+          - "'inference' in service.networks"
+          - (rendered.results[0].stdout | from_json).networks.inference.external
+          - (rendered.results[0].stdout | from_json).networks.inference.name == nemotron_network_name
+          - service.cpus | float == nemotron_cpus | float
+          - service.mem_limit | int == nemotron_memory_limit | human_to_bytes
           - service.deploy.resources.reservations.devices[0].count | int == nemotron_gpu_count | int
           - service.command[0] == nemotron_model
           - service.command[6] == nemotron_gpu_count | string
@@ -58,13 +63,20 @@
 
     - name: Check CPU mode has no GPU or token dependency
       vars:
+        nemotron_device: cpu
         service: "{{ (rendered.results[1].stdout | from_json).services.nemotron }}"
       ansible.builtin.assert:
         that:
           - service.restart == nemotron_restart_policy
           - service.image == nemotron_cpu_image
+          - "'inference' in service.networks"
+          - (rendered.results[1].stdout | from_json).networks.inference.external
+          - (rendered.results[1].stdout | from_json).networks.inference.name == nemotron_network_name
+          - service.cpus | float == nemotron_cpus | float
+          - service.mem_limit | int == nemotron_memory_limit | human_to_bytes
           - service.deploy is undefined
-          - service.environment is undefined
+          - service.environment.HF_TOKEN is undefined
+          - (service.environment.LLAMA_ARG_CHAT_TEMPLATE_KWARGS | from_json) == nemotron_cpu_chat_template_kwargs
           - service.command[3] == 'nemotron-3-nano-4b'
           - service.command[8:10] == ['--gpu-layers', '0']
           - service.command[11] == nemotron_cpu_threads | string

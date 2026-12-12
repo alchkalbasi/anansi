@@ -16,16 +16,13 @@
       Open WebUI requires Linux, an absolute installation directory, valid ports,
       and one OpenAI-compatible endpoint ending in /v1.
 
-- name: Create private Open WebUI directories
+- name: Create private Open WebUI configuration directory
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ openwebui_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0700"
-  loop:
-    - "{{ openwebui_dir }}"
-    - "{{ openwebui_dir }}/data"
 
 - name: Copy the Compose file
   ansible.builtin.copy:

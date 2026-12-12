@@ -49,6 +49,26 @@ as a root-only `.env` beside it. Both modes use `nemotron_restart_policy`
 (default `unless-stopped`).
 Check mode skips downloads, startup and API verification.
 
+Both modes join the external Docker bridge network `nemotron`, created
+by the role before startup. Set `nemotron_network_name` to override its name.
+OpenWebUI on the same network connects to `http://nemotron:8000/v1` using
+Docker DNS. Host API access stays on loopback at `nemotron_port` (default 8000).
+The shared network remains after `docker compose down` so other attached
+services can continue running.
+
+Both Compose files enforce `nemotron_cpus` and `nemotron_memory_limit`.
+Defaults are 4 CPUs and `8g` RAM for CPU mode, or 16 CPUs and `256g` RAM
+for GPU mode. Override these in host variables to fit the machine and leave
+RAM for the OS and other services, for example:
+
+```yaml
+nemotron_cpus: 4
+nemotron_memory_limit: 6g
+```
+
+The memory limit caps host RAM. GPU memory use is configured separately
+through `--gpu-memory-utilization` in `nemotron_vllm_args`.
+
 ### CPU
 
 ```bash

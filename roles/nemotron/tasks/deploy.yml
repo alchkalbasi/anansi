@@ -1,10 +1,38 @@
 ---
+- name: Create shared inference network
+  community.docker.docker_network:
+    name: "{{ nemotron_network_name }}"
+    driver: bridge
+    state: present
+  when: not ansible_check_mode
+
+- name: Pull Nemotron image if missing
+  community.docker.docker_compose_v2_pull:
+    project_src: "{{ nemotron_dir }}"
+    project_name: nemotron
+    files: [compose.yml]
+    services: [nemotron]
+    policy: missing
+  when: not ansible_check_mode
+
+- name: Verify Nemotron image is available locally
+  ansible.builtin.command:
+    argv:
+      - docker
+      - image
+      - inspect
+      - --format
+      - "{{ '{{.Id}}' }}"
+      - "{{ nemotron_cpu_image if nemotron_device == 'cpu' else nemotron_image }}"
+  changed_when: false
+  when: not ansible_check_mode
+
 - name: Start Nemotron and wait for model readiness
   community.docker.docker_compose_v2:
     project_src: "{{ nemotron_dir }}"
     project_name: nemotron
     files: [compose.yml]
-    pull: missing
+    pull: never
     state: present
     wait: true
     wait_timeout: "{{ nemotron_startup_timeout | int }}"

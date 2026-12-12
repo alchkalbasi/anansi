@@ -1,6 +1,10 @@
 ---
 nemotron_dir: /opt/nemotron
 nemotron_device: gpu
+nemotron_network_name: nemotron
+# Container CPU quota and host RAM cap; override per host to leave room for the OS.
+nemotron_cpus: "{{ 4 if nemotron_device == 'cpu' else 16 }}"
+nemotron_memory_limit: "{{ '8g' if nemotron_device == 'cpu' else '256g' }}"
 nemotron_port: 8000
 nemotron_restart_policy: unless-stopped
 nemotron_startup_timeout: 3600
@@ -12,6 +16,7 @@ nemotron_cpu_model_url: https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-
 nemotron_cpu_sha256: be5d9a656a51922f24f1f09a759cebb694e1f5d9728bf0ef9f8c972c5a0b5ef2
 nemotron_cpu_context: 4096
 nemotron_cpu_threads: 4
+nemotron_cpu_chat_template_kwargs: {}
 
 # GPU inference with vLLM
 nemotron_image: vllm/vllm-openai:v0.32.0

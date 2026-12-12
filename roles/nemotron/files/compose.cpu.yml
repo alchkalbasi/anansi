@@ -1,6 +1,12 @@
 services:
   nemotron:
     image: ${NEMOTRON_IMAGE}
+    networks:
+      - inference
+    cpus: ${NEMOTRON_CPUS}
+    mem_limit: ${NEMOTRON_MEMORY_LIMIT}
+    environment:
+      LLAMA_ARG_CHAT_TEMPLATE_KWARGS: "${NEMOTRON_CPU_CHAT_TEMPLATE_KWARGS}"
     ports:
       - "127.0.0.1:${NEMOTRON_PORT}:8000"
     volumes:
@@ -30,3 +36,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: ${NEMOTRON_STARTUP_TIMEOUT}s
+
+networks:
+  inference:
+    name: ${NEMOTRON_NETWORK_NAME}
+    external: true

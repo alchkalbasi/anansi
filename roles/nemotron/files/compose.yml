@@ -1,6 +1,10 @@
 services:
   nemotron:
     image: ${NEMOTRON_IMAGE}
+    networks:
+      - inference
+    cpus: ${NEMOTRON_CPUS}
+    mem_limit: ${NEMOTRON_MEMORY_LIMIT}
     shm_size: 16gb
     environment:
       - HF_HOME=/cache
@@ -38,3 +42,8 @@ services:
 
 volumes:
   hf-cache:
+
+networks:
+  inference:
+    name: ${NEMOTRON_NETWORK_NAME}
+    external: true

@@ -1,28 +1,45 @@
 services:
   openwebui:
     image: ${OPENWEBUI_IMAGE}
-    network_mode: host
+    networks:
+      - inference
+    ports:
+      - "${OPENWEBUI_BIND_HOST}:${OPENWEBUI_PORT}:8080"
     environment:
-      - HOST=${OPENWEBUI_BIND_HOST}
-      - PORT=${OPENWEBUI_PORT}
+      - HOST=0.0.0.0
+      - PORT=8080
       - WEBUI_AUTH=True
       - ENABLE_SIGNUP=${OPENWEBUI_ENABLE_SIGNUP}
       - ENABLE_PERSISTENT_CONFIG=${OPENWEBUI_PERSISTENT_CONFIG}
       - ENABLE_OLLAMA_API=False
+      - OFFLINE_MODE=${OPENWEBUI_OFFLINE_MODE:-False}
+      - ENABLE_TITLE_GENERATION=${OPENWEBUI_CHAT_BACKGROUND_TASKS:-True}
+      - ENABLE_TAGS_GENERATION=${OPENWEBUI_CHAT_BACKGROUND_TASKS:-True}
+      - ENABLE_FOLLOW_UP_GENERATION=${OPENWEBUI_CHAT_BACKGROUND_TASKS:-True}
+      - DEFAULT_MODEL_METADATA=${OPENWEBUI_DEFAULT_MODEL_METADATA}
       - ENABLE_OPENAI_API=True
       - OPENAI_API_BASE_URL=${OPENWEBUI_API_BASE_URL}
       - OPENAI_API_KEY=${OPENWEBUI_API_KEY}
       - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
     volumes:
-      - ./data:/app/backend/data
+      - openwebui-data:/app/backend/data
     restart: ${OPENWEBUI_RESTART_POLICY}
     healthcheck:
       test:
         - CMD
         - python3
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${OPENWEBUI_PORT}/health', timeout=5)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"
       interval: 15s
       timeout: 10s
       retries: 3
       start_period: ${OPENWEBUI_STARTUP_TIMEOUT}s
+
+volumes:
+  openwebui-data:
+    name: openwebui-data
+
+networks:
+  inference:
+    name: ${OPENWEBUI_NETWORK_NAME}
+    external: true

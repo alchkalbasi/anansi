@@ -1,11 +1,39 @@
 ---
+- name: Create shared inference network
+  community.docker.docker_network:
+    name: "{{ openwebui_network_name }}"
+    driver: bridge
+    state: present
+  when: not ansible_check_mode
+
+- name: Pull Open WebUI image if missing
+  community.docker.docker_compose_v2_pull:
+    project_src: "{{ openwebui_dir }}"
+    project_name: openwebui
+    files: [compose.yml]
+    services: [openwebui]
+    policy: missing
+  when: not ansible_check_mode
+
+- name: Verify Open WebUI image is available locally
+  ansible.builtin.command:
+    argv:
+      - docker
+      - image
+      - inspect
+      - --format
+      - "{{ '{{.Id}}' }}"
+      - "{{ openwebui_image }}"
+  changed_when: false
+  when: not ansible_check_mode
+
 - name: Start Open WebUI and wait for readiness
   community.docker.docker_compose_v2:
     project_src: "{{ openwebui_dir }}"
     project_name: openwebui
     files: [compose.yml]
     state: present
-    pull: missing
+    pull: never
     wait: true
     wait_timeout: "{{ openwebui_startup_timeout | int }}"
   when: not ansible_check_mode

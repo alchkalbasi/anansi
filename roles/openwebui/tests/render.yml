@@ -40,16 +40,24 @@
         that:
           - service.restart == openwebui_restart_policy
           - service.image == openwebui_image
-          - service.network_mode == 'host'
-          - service.ports is undefined
-          - service.environment.HOST == openwebui_bind_host
-          - service.environment.PORT | int == openwebui_port | int
+          - service.network_mode is undefined
+          - "'inference' in service.networks"
+          - (rendered.stdout | from_json).networks.inference.external
+          - (rendered.stdout | from_json).networks.inference.name == openwebui_network_name
+          - service.ports[0].host_ip == openwebui_bind_host
+          - service.ports[0].published | int == openwebui_port | int
+          - service.ports[0].target | int == 8080
+          - service.environment.HOST == '0.0.0.0'
+          - service.environment.PORT | int == 8080
           - service.environment.OPENAI_API_BASE_URL == openwebui_api_base_url
           - service.environment.OPENAI_API_KEY | replace('$$', '$') == openwebui_api_key
           - service.environment.WEBUI_AUTH == 'True'
           - service.environment.ENABLE_OLLAMA_API == 'False'
+          - (service.environment.DEFAULT_MODEL_METADATA | from_json) == openwebui_default_model_metadata
           - service.environment.ENABLE_SIGNUP == (openwebui_enable_signup | bool | ternary('True', 'False'))
           - service.environment.WEBUI_SECRET_KEY_FILE == service.volumes[0].target + '/.webui_secret_key'
-          - service.volumes[0].type == 'bind'
-          - service.volumes[0].source.endswith('/data')
-          - (openwebui_port | string) in service.healthcheck.test[-1]
+          - service.volumes[0].type == 'volume'
+          - service.volumes[0].source == 'openwebui-data'
+          - service.volumes[0].target == '/app/backend/data'
+          - (rendered.stdout | from_json).volumes['openwebui-data'].name == 'openwebui-data'
+          - "'127.0.0.1:8080/health' in service.healthcheck.test[-1]"
