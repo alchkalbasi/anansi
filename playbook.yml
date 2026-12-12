@@ -123,29 +123,44 @@
   tags:
     - k3d
 
-- name: bootstrap and setup Linux servers
-  hosts: all
-  gather_facts: true
-  become: true
-  serial: 1
-  roles:
-    - setup/server-setup
-  tags:
-    - server-setup
+# - name: bootstrap and setup Linux servers
+#   hosts: all
+#   gather_facts: true
+#   become: true
+#   serial: 1
+#   roles:
+#     - setup/server-setup
+#   tags:
+#     - server-setup
 
-- name: Apply Linux hardening
+# - name: Apply Linux hardening
+#   hosts: all
+#   gather_facts: true
+#   become: true
+#   serial: 1
+#   roles:
+#     - linux-hardening
+# - name: Install ans Configure Docker
+#   hosts: all
+#   gather_facts: true
+#   become: true
+#   roles:
+#     - docker
+#   tags:
+#     - docker
+# - name: Harden standalone Proxmox hosts
+#   hosts: all
+#   gather_facts: false
+#   become: true
+#   serial: 1
+#   roles:
+#     - proxmox-hardening
+
+- name: Deploy the k6 runner and web UI
   hosts: all
-  gather_facts: true
-  become: true
-  serial: 1
-  roles:
-    - linux-hardening
-- name: Install ans Configure Docker
-  hosts: all
-  gather_facts: true
   become: true
   roles:
-    - docker
+    - role: k6-runner
   tags:
     - docker
 - name: Harden standalone Proxmox hosts

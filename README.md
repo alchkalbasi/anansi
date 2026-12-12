@@ -113,6 +113,9 @@ project with its own [`site.yaml`](roles/download-unarchive/site.yaml), inventor
 and nested `common` role for downloading and extracting an archive. It is not
 a top-level role that can be included as `download-unarchive`.
 
+Deploy the [self-hosted k6 runner](roles/k6-runner/README.md) with the dedicated
+[k6-runner.yml](k6-runner.yml) playbook.
+
 ## Requirements
 
 - Ansible and the selected role's collections on the control machine. Server
