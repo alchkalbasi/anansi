@@ -56,6 +56,7 @@ review each role's requirements and creation switches.
 | Role | Purpose |
 | --- | --- |
 | [`minio`](roles/minio/) | Deploy and configure MinIO object storage. |
+| [`nexus`](roles/nexus/) | Configure an Alpine APK pull-through cache on an existing Nexus Repository server. |
 | [`rustFS`](roles/rustFS/) | Deploy RustFS object storage, proxy configuration, and initialization tasks. |
 | [`garage`](roles/garage/) | Deploy a single-node Garage S3 store and initialize its layout, buckets, and access keys. |
 | [`mysql-docker`](roles/mysql-docker/) | Run MySQL in Docker with custom configuration and persistent directories. |

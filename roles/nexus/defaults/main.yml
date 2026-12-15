@@ -1,0 +1,9 @@
+---
+nexus_api_url: http://127.0.0.1:8081/service/rest
+nexus_admin_user: admin
+nexus_alpine_name: alpine
+nexus_alpine_remote_url: https://dl-cdn.alpinelinux.org/alpine/
+nexus_alpine_blob_store: default
+nexus_alpine_cleanup_policies: []
+# Raw proxies treat APKINDEX.tar.gz as content. Ages are in minutes.
+nexus_alpine_cache_minutes: 15

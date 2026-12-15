@@ -1,0 +1,66 @@
+---
+- name: Require Nexus credentials
+  ansible.builtin.assert:
+    that: nexus_admin_password | default('') | length > 0
+    fail_msg: Supply nexus_admin_password through private inventory or Ansible Vault.
+  no_log: true
+
+- name: Manage the Alpine raw proxy
+  vars:
+    _nexus_endpoint: "{{ nexus_api_url }}/v1/repositories/raw/proxy"
+    _nexus_alpine:
+      name: "{{ nexus_alpine_name }}"
+      online: true
+      storage:
+        blobStoreName: "{{ nexus_alpine_blob_store }}"
+        strictContentTypeValidation: false
+      cleanup:
+        policyNames: "{{ nexus_alpine_cleanup_policies }}"
+      proxy:
+        remoteUrl: "{{ nexus_alpine_remote_url }}"
+        contentMaxAge: "{{ nexus_alpine_cache_minutes | int }}"
+        metadataMaxAge: "{{ nexus_alpine_cache_minutes | int }}"
+      negativeCache:
+        enabled: true
+        timeToLive: 1
+      httpClient:
+        blocked: false
+        autoBlock: false
+      raw:
+        contentDisposition: ATTACHMENT
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ nexus_admin_user }}"
+      url_password: "{{ nexus_admin_password }}"
+      force_basic_auth: true
+      follow_redirects: none
+      use_proxy: false
+      use_netrc: false
+  block:
+    - name: Read current Alpine proxy
+      ansible.builtin.uri:
+        url: "{{ _nexus_endpoint }}/{{ nexus_alpine_name }}"
+        status_code: [200, 404]
+      check_mode: false
+      register: _nexus_current
+      no_log: true
+
+    - name: Refuse to migrate an existing blob store
+      ansible.builtin.assert:
+        that: _nexus_current.json.storage.blobStoreName == nexus_alpine_blob_store
+      when: _nexus_current.status == 200
+
+    - name: Create or update the Alpine proxy
+      vars:
+        _exists: "{{ _nexus_current.status == 200 }}"
+      ansible.builtin.uri:
+        url: "{{ _nexus_endpoint }}{{ ('/' ~ nexus_alpine_name) if _exists else '' }}"
+        method: "{{ 'PUT' if _exists else 'POST' }}"
+        body_format: json
+        body: "{{ _nexus_alpine }}"
+        status_code: [201, 204]
+      when: >-
+        not _exists or
+        _nexus_current.json | combine(_nexus_alpine, recursive=true) != _nexus_current.json
+      changed_when: true
+      no_log: true
