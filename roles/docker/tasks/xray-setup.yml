@@ -14,8 +14,8 @@
 
 - name: Copy Xray Config File
   ansible.builtin.copy:
-    src: config.json
-    dest: /usr/local/etc/xray/config.json
+    src: "{{ docker_xray_config_src }}"
+    dest: "{{ docker_xray_config_dest }}"
     mode: "0644"
   notify: Restart Xray
   tags:

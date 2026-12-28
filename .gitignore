@@ -7,6 +7,7 @@ inventories/
 ansible.log
 
 # Local environment and secret material
+xray-config/
 .env
 .env.*
 !.env.example

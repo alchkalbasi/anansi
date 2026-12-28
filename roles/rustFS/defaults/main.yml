@@ -31,3 +31,8 @@ admin_email: example@gmail.com
 
 # init.yml
 rustfs_bucket_name: mybucket
+# Standalone deployments use a separate Compose project and named volume.
+rustfs_standalone: false
+rustfs_standalone_dir: "{{ project_dir }}/rustfs-standalone"
+rustfs_api_bind: "127.0.0.1"
+rustfs_image: "rustfs/rustfs:{{ rustfs_image_tag }}"
