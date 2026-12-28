@@ -1,30 +1,12 @@
--- Create a dedicated replication user
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{ postgres_replication_user }}') THEN
-        CREATE USER {{ postgres_replication_user }} WITH REPLICATION LOGIN PASSWORD '{{ postgres_replication_password }}';
-    END IF;
-END
-$$;
+-- Executed once by the official image on an empty data directory.
+SET standard_conforming_strings = on;
+CREATE ROLE "{{ postgres_replication_user }}" LOGIN REPLICATION
+    PASSWORD '{{ postgres_replication_password | replace("'", "''") }}';
 
--- Create the Physical Replication Slot
--- This ensures the Master starts holding WAL logs for the Slave immediately
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = 'slave_slot') THEN
-        PERFORM pg_create_physical_replication_slot('slave_slot');
-    END IF;
-END
-$$;
+-- WAL retention starts when the standby first uses this slot.
+SELECT pg_create_physical_replication_slot('{{ replication_slot }}');
 
--- For Exporter
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{ postgres_exporter_user }}') THEN
-        CREATE USER {{ postgres_exporter_user }} WITH PASSWORD '{{ postgres_exporter_password }}';
-    END IF;
-END
-$$;
-
-ALTER USER {{ postgres_exporter_user }} SET SEARCH_PATH TO postgres,pg_catalog;
-GRANT pg_monitor TO {{ postgres_exporter_user }};
+CREATE ROLE "{{ postgres_exporter_user }}" LOGIN
+    PASSWORD '{{ postgres_exporter_password | replace("'", "''") }}';
+ALTER ROLE "{{ postgres_exporter_user }}" SET search_path TO pg_catalog;
+GRANT pg_monitor TO "{{ postgres_exporter_user }}";
