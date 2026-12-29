@@ -5,26 +5,33 @@ networks:
     external: true
     name: ${DOCKER_NETWORK_PRIVATE}
 
+volumes:
+  pgdata:
+
 services:
   postgres-slave:
     image: postgres:${POSTGRES_SLAVE_VERSION}
     restart: ${RESTART_POLICY}
     hostname: ${POSTGRES_SLAVE_HOSTNAME}
     container_name: ${POSTGRES_SLAVE_CONTAINER_NAME}
+    labels:
+      anansi.postgres.config: "${POSTGRES_CONFIG_HASH}"
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_SLAVE_PASSWORD}
-      # We don't need POSTGRES_USER or DB here because they are overwritten by the backup.
+      PGPORT: "${POSTGRES_INTERNAL_PORT}"
     ports:
-      - "${POSTGRES_SLAVE_PORT}:5432"
+      - "${POSTGRES_SLAVE_BIND_IP}:${POSTGRES_SLAVE_PORT}:${POSTGRES_INTERNAL_PORT}"
     volumes:
-      - ./pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
       - ./postgresql.conf:/etc/postgresql/postgresql.conf:ro
-      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
-    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]    
+      - ./pg_hba.conf:${POSTGRES_HBA_FILE}:ro
+      - ./private:/etc/postgresql/private:ro
+      - ./wal_archive:${WAL_ARCHIVE_DIR}
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     networks:
       - prinet
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SLAVE_USER} -d postgres"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_EXPORTER_USER}", "-d", "${POSTGRES_SLAVE_DB}"]
+      start_period: 60s
       interval: 10s
       timeout: 5s
       retries: 5
@@ -40,11 +47,11 @@ services:
     hostname: ${POSTGRES_EXPORTER_HOSTNAME}
     container_name: ${POSTGRES_EXPORTER_CONTAINER_NAME}
     environment:
-      DATA_SOURCE_NAME: "postgresql://${POSTGRES_EXPORTER_USER}:${POSTGRES_EXPORTER_PASSWORD}@${POSTGRES_SLAVE_CONTAINER_NAME}:5432/postgres?sslmode=disable"
-      EXTEND_COLLECTORS: "${EXTEND_COLLECTORS}"
-      DISABLE_COLLECTORS: "${DESABLE_COLLECTORS}"
+      DATA_SOURCE_URI: "postgres-slave:${POSTGRES_INTERNAL_PORT}/${POSTGRES_SLAVE_DB}?sslmode=${EXPORTER_SSLMODE}"
+      DATA_SOURCE_USER: "${POSTGRES_EXPORTER_USER}"
+      DATA_SOURCE_PASS: "${POSTGRES_EXPORTER_PASSWORD}"
     ports:
-      - "${POSTGRES_EXPORTER_PORT}:9187"
+      - "${POSTGRES_EXPORTER_BIND_IP}:${POSTGRES_EXPORTER_PORT}:9187"
     networks:
       - prinet
     depends_on:

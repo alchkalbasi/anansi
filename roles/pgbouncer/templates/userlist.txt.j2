@@ -1,0 +1,3 @@
+{% for username, password in pgbouncer_users | dictsort(case_sensitive=true) %}
+"{{ username }}" "{{ password | replace('"', '""') }}"
+{% endfor %}

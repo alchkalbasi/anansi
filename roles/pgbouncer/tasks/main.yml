@@ -1,0 +1,119 @@
+---
+- name: Validate PgBouncer settings
+  ansible.builtin.assert:
+    that:
+      - pgbouncer_database is match('^[a-zA-Z_][a-zA-Z_0-9]{0,62}$')
+      - pgbouncer_database | lower != 'pgbouncer'
+      - pgbouncer_backend_host is match('^[a-zA-Z0-9_.:-]+$')
+      - pgbouncer_bind_ip is match('^[0-9.]+$')
+      - 1 <= pgbouncer_port | int <= 65535
+      - 1 <= pgbouncer_backend_port | int <= 65535
+      - pgbouncer_server_tls_sslmode in ['disable', 'prefer', 'require']
+      - pgbouncer_pool_mode in ['session', 'transaction', 'statement']
+      - pgbouncer_users is mapping and pgbouncer_users | length > 0
+      - pgbouncer_users | reject('match', '^[a-zA-Z_][a-zA-Z_0-9]{0,62}$') | list | length == 0
+    fail_msg: Check PgBouncer settings and supply existing application logins in pgbouncer_users.
+
+- name: Require positive integer pool limits
+  ansible.builtin.assert:
+    that: item | string is match('^[1-9][0-9]*$')
+  loop:
+    - "{{ pgbouncer_max_client_conn }}"
+    - "{{ pgbouncer_default_pool_size }}"
+    - "{{ pgbouncer_max_db_connections }}"
+
+- name: Require nonempty single-line passwords
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item | trim | length > 0
+      - item is not search('[\r\n\x00]')
+  loop: "{{ pgbouncer_users.values() | list }}"
+  no_log: true
+
+- name: Create private project and configuration directories
+  ansible.builtin.file:
+    path: "{{ pgbouncer_dir }}/{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: '0750'
+  loop:
+    - {path: '', group: root}
+    - {path: config, group: '65532'}
+
+- name: Install Compose project
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: "{{ pgbouncer_dir }}/compose.yml"
+    mode: '0644'
+
+- name: Configure Compose
+  ansible.builtin.template:
+    src: .env.j2
+    dest: "{{ pgbouncer_dir }}/.env"
+    mode: '0600'
+
+- name: Install PgBouncer configuration and credentials
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ pgbouncer_dir }}/config/{{ item }}"
+    owner: root
+    group: "65532"
+    mode: '0640'
+  loop: [pgbouncer.ini, userlist.txt]
+  no_log: true
+  diff: false
+  register: pgbouncer_config
+
+- name: Ensure the private network exists
+  community.docker.docker_network:
+    name: "{{ pgbouncer_network }}"
+    driver_options:
+      com.docker.network.bridge.name: "{{ pgbouncer_network }}"
+
+- name: Start PgBouncer and apply configuration changes
+  community.docker.docker_compose_v2:
+    project_src: "{{ pgbouncer_dir }}"
+    pull: missing
+    recreate: "{{ 'always' if pgbouncer_config.changed else 'auto' }}"
+    wait: true
+    wait_timeout: 60
+  when: not ansible_check_mode
+
+- name: Verify an authenticated query through the pool
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network
+      - "container:{{ pgbouncer_container_name }}"
+      - -e
+      - PGPASSWORD
+      - -e
+      - PGCONNECT_TIMEOUT=5
+      - "{{ pgbouncer_client_image }}"
+      - psql
+      - -XAtw
+      - -h
+      - 127.0.0.1
+      - -p
+      - "6432"
+      - -U
+      - "{{ probe_user }}"
+      - -d
+      - "{{ pgbouncer_database }}"
+      - -c
+      - SELECT 1
+  vars:
+    probe_user: "{{ pgbouncer_users | first }}"
+  environment:
+    PGPASSWORD: "{{ pgbouncer_users[probe_user] }}"
+  register: pgbouncer_probe
+  until: pgbouncer_probe.rc == 0 and pgbouncer_probe.stdout == '1'
+  retries: 5
+  delay: 3
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode

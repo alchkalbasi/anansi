@@ -1,141 +1,226 @@
-#SPDX-License-Identifier: MIT-0
+# SPDX-License-Identifier: MIT-0
 ---
-# tasks file for postgres-slave
-
-- name: Check if Docker CE and Compose Plugin are installed
+- name: Check Docker daemon and Compose plugin
   ansible.builtin.command: "{{ item }}"
-  register: docker_install_check
-  ignore_errors: true
-  changed_when: false
   loop:
-    - "docker --version"
-    - "docker compose version"
-  tags:
-    - check-docker
+    - docker info
+    - docker compose version
+  changed_when: false
+  check_mode: false
+  tags: [check-docker]
 
-- name: Fail if Docker CE is missing
+- name: Require two distinct passwords from private inventory
+  ansible.builtin.assert:
+    that:
+      - passwords | select('string') | select('match', '^[^\r\n]+$') | list | length == 2
+      - passwords | map('trim') | reject('equalto', '') | list | length == 2
+      - passwords | unique(case_sensitive=true) | length == 2
+    fail_msg: Set distinct single-line postgres_replication_password and postgres_exporter_password.
+    quiet: true
+  vars:
+    passwords:
+      - "{{ postgres_replication_password }}"
+      - "{{ postgres_exporter_password }}"
+  tags: [configuration, compose-preparing, replication-sync, deploy]
+
+- name: Validate PostgreSQL identifiers and mount settings
+  ansible.builtin.assert:
+    that:
+      - upstream_roles | unique | length == 2
+      - (upstream_roles + [postgres_slave_db]) | reject('match', '^[a-zA-Z_][a-zA-Z_0-9]{0,62}$') | list | length == 0
+      - replication_slot is match('^[a-z0-9_]{1,63}$')
+      - wal_archive_dir is match('^/[-a-zA-Z0-9_/]+$')
+      - wal_archive_dir != '/var/lib/postgresql/data'
+      - postgres_master_ip is match('^[a-zA-Z0-9_.-]+$')
+      - postgres_master_port | string is match('^[0-9]+$')
+      - postgres_master_port | int in range(1, 65536)
+      - postgres_slave_hostname is match('^[a-zA-Z0-9_.-]+$')
+      - postgres_replication_sslmode in ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full']
+      - docker_networks | length > 0
+      - postgres_slave_conf is mapping
+      - postgres_slave_effective_conf.port | int in range(1, 65536)
+      - postgres_slave_effective_conf.hba_file is match('^/[-a-zA-Z0-9_/.]+$')
+      - postgres_slave_port | int in range(1, 65536)
+      - postgres_exporter_port | int in range(1, 65536)
+    quiet: true
+  vars:
+    upstream_roles:
+      - "{{ postgres_replication_user }}"
+      - "{{ postgres_exporter_user }}"
+  tags: [configuration, compose-preparing, replication-sync, deploy]
+
+- name: Validate PostgreSQL parameter names and values
+  ansible.builtin.assert:
+    that:
+      - item.key | lower not in ['primary_conninfo', 'primary_slot_name', 'hot_standby', 'data_directory']
+      - item.key is match('^[a-zA-Z_][a-zA-Z0-9_.]*$')
+      - item.value is number or (item.value is string and item.value is not search('[\r\n]'))
+    quiet: true
+  loop: "{{ postgres_slave_conf | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  tags: [configuration, compose-preparing, replication-sync, deploy]
+
+- name: Check for an existing bind-mounted PostgreSQL cluster
+  ansible.builtin.stat:
+    path: "{{ service_dir }}/pgdata/PG_VERSION"
+    get_checksum: false
+    get_mime: false
+  register: postgres_slave_legacy_cluster
+  tags: [compose-preparing, replication-check, replication-sync, deploy]
+
+- name: Prevent switching an existing database to an empty volume
   ansible.builtin.fail:
-    msg: "CRITICAL: Docker (docker-ce) is not installed on this host. Please install it before running this playbook."
-  when: docker_install_check.results[0].rc != 0
-  tags:
-    - check-docker
+    msg: >-
+      Found an existing database at {{ service_dir }}/pgdata.
+      Back it up, stop PostgreSQL, migrate it to the Compose pgdata volume
+      and move the old directory aside before deploying.
+  when: postgres_slave_legacy_cluster.stat.exists
+  tags: [compose-preparing, replication-check, replication-sync, deploy]
 
-- name: Fail if Docker Compose is missing
-  ansible.builtin.fail:
-    msg: "CRITICAL: Docker Compose Plugin is missing. Run 'sudo apt install docker-compose-plugin' to fix."
-  when: docker_install_check.results[1].rc != 0
-  tags:
-    - check-docker
-
-- name: Success message of docker-check task
-  ansible.builtin.debug:
-    msg: "Environment check passed. Docker and Compose are ready!"
-  tags:
-    - check-docker
-
-- name: Creates service directory 
+- name: Create service directory
   ansible.builtin.file:
     path: "{{ service_dir }}"
     state: directory
-  tags:
-    - preparing
+    owner: root
+    group: root
+    mode: '0750'
+  tags: [preparing]
 
-- name: Creates pgdata directory 
+- name: Create private PostgreSQL directories
   ansible.builtin.file:
-    path: "{{ service_dir }}/pgdata"
+    path: "{{ service_dir }}/{{ item }}"
     state: directory
     owner: "999"
     group: "999"
     mode: '0700'
-  tags: preparing
+  loop: [wal_archive, private]
+  tags: [preparing]
 
-- name: Copy the compose file with owner and permissions
+- name: Install Compose project
   ansible.builtin.copy:
     src: compose.yml
     dest: "{{ service_dir }}/compose.yml"
-  tags:
-  - compose-preparing
+    mode: '0644'
+  tags: [compose-preparing]
 
-- name: Template the .env file to path
+- name: Install private replication password file
+  ansible.builtin.template:
+    src: replication.pgpass.j2
+    dest: "{{ service_dir }}/private/replication.pgpass"
+    owner: "999"
+    group: "999"
+    mode: '0600'
+  no_log: true
+  tags: [configuration]
+
+- name: Install PostgreSQL configuration
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ service_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [postgresql.conf, pg_hba.conf]
+  tags: [configuration]
+
+- name: Install private Compose environment
   ansible.builtin.template:
     src: .env.j2
     dest: "{{ service_dir }}/.env"
-  notify: Restart Postgres
-  tags:
-  - compose-preparing
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  tags: [configuration, compose-preparing]
 
-- name: Check if Slave data already exists
-  ansible.builtin.stat:
-    path: "{{ service_dir }}/pgdata/PG_VERSION"
-  register: slave_data_status
-  tags:
-    - replication-check
-
-- name: Copy all the data from the master
-  community.docker.docker_container:
-    name: "postgres-basebackup"
-    image: "postgres:{{ postgres_version }}"
-    detach: no
-    cleanup: yes
-    # We use the replication user created on the Master earlier
-    env:
-      PGHOST: "{{ postgres_master_ip }}"
-      PGPORT: "5432"
-      PGUSER: "{{ postgres_replication_user }}"
-      PGPASSWORD: "{{ postgres_replication_password }}"
-    volumes:
-      - "{{ service_dir }}/pgdata:/var/lib/postgresql/data"
-    # -R creates the standby.signal and connection info automatically
-    command: "pg_basebackup -w -D /var/lib/postgresql/data -R -X stream -P"
-  when: not slave_data_status.stat.exists
-  tags:
-    - replication-sync
-
-- name: Template configuration files
-  ansible.builtin.template:
-    src: "{{ item.src }}"
-    dest: "{{ service_dir }}/{{ item.dest }}"
-    owner: "999"
-    group: "999"
-    mode: '0644'
-  loop:
-    - { src: 'postgresql.conf.j2', dest: 'postgresql.conf' }
-    - { src: 'pg_hba.conf.j2', dest: 'pg_hba.conf' }
-  notify: Restart Postgres
-  tags:
-  - configuration
-
-- name: Create docker external networks with name
-  docker_network:
+- name: Ensure external networks exist
+  community.docker.docker_network:
     name: "{{ item }}"
     driver_options:
       com.docker.network.bridge.name: "{{ item }}"
   loop: "{{ docker_networks }}"
-  tags:
-    - docker-networks
+  tags: [docker-networks]
 
-- name: Pull Postgres-Slave image for project
+- name: Pull missing images
   community.docker.docker_compose_v2_pull:
     project_src: "{{ service_dir }}"
-    policy: missing #pull if only the images doesn't exist locally
-  tags:
-    - pull
+    policy: missing
+  when: not ansible_check_mode
+  tags: [pull]
 
-- name: Deploy Postgres-Slave Docker Compose
+- name: Seed only an empty volume and verify standby markers before startup
+  ansible.builtin.command:
+    chdir: "{{ service_dir }}"
+    expand_argument_vars: false
+    argv:
+      - docker
+      - compose
+      - run
+      - --rm
+      - --no-deps
+      - -T
+      - --entrypoint
+      - sh
+      - postgres-slave
+      - -ec
+      - "{{ lookup('ansible.builtin.file', 'bootstrap.sh') }}"
+      - bootstrap
+      - "{{ postgres_master_ip }}"
+      - "{{ postgres_master_port | string }}"
+      - "{{ postgres_replication_user }}"
+      - "{{ postgres_replication_sslmode }}"
+      - "{{ replication_slot }}"
+  register: postgres_slave_bootstrap
+  changed_when: "'standby seeded' in postgres_slave_bootstrap.stdout_lines"
+  when: not ansible_check_mode
+  tags: [replication-sync, deploy]
+
+- name: Deploy Compose project and wait for PostgreSQL readiness
   community.docker.docker_compose_v2:
     project_src: "{{ service_dir }}"
-  register: deployment_result
-  tags:
-    - deploy
+    wait: true
+    wait_timeout: 300
+  when: not ansible_check_mode
+  tags: [deploy]
 
-- name: Wait for Postgres-Slave container healthcheck to be healthy
-  community.docker.docker_container_info:
-    name: "{{ postgres_slave_container_name }}"
-  register: postgres_info
-  until: >
-    postgres_info.container.State.Health is defined and
-    postgres_info.container.State.Health.Status == "healthy"
-  retries: 60
+- name: Verify recovery and streaming on the expected replication slot
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - -e
+      - PGPASSWORD
+      - "{{ postgres_slave_container_name }}"
+      - psql
+      - -XAtw
+      - -h
+      - 127.0.0.1
+      - -U
+      - "{{ postgres_exporter_user }}"
+      - -d
+      - "{{ postgres_slave_db }}"
+      - -c
+      - SELECT slot_name FROM pg_stat_wal_receiver WHERE pg_is_in_recovery() AND status = 'streaming'
+  environment:
+    PGPASSWORD: "{{ postgres_exporter_password }}"
+  register: postgres_slave_receiver
+  changed_when: false
+  until: postgres_slave_receiver.rc == 0 and postgres_slave_receiver.stdout == replication_slot
+  retries: 12
   delay: 5
-  tags:
-    - healthcheck
+  no_log: true
+  when: not ansible_check_mode
+  tags: [healthcheck]
+
+- name: Verify the exporter can query PostgreSQL
+  ansible.builtin.uri:
+    url: "http://{{ '127.0.0.1' if postgres_exporter_bind_ip == '0.0.0.0' else postgres_exporter_bind_ip }}:{{ postgres_exporter_port }}/metrics"
+    return_content: true
+    use_proxy: false
+  register: postgres_slave_metrics
+  until: postgres_slave_metrics.content | default('') is search('(?m)^pg_up 1$')
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode
+  tags: [healthcheck]

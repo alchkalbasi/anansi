@@ -213,3 +213,11 @@
     - openwebui
   tags:
     - openwebui
+
+- name: Deploy PgBouncer
+  hosts: pgbouncer
+  gather_facts: false
+  become: true
+  roles:
+    - pgbouncer
+  tags: pgbouncer

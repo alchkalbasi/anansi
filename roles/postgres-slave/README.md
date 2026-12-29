@@ -1,59 +1,102 @@
 <p><img src="./postgresql-logo.svg" alt="postgres logo" title="postgres" align="right" height="60" /></p>
 
-# PostgreSQL Master-Slave Replication: Slave Role
+# PostgreSQL streaming standby
 
-This Ansible role deploys a **PostgreSQL Slave (Standby)** instance. It automates the initial data synchronization from the Master using `pg_basebackup` and maintains a streaming replication state.
+Deploys a read-only PostgreSQL 16 standby and postgres-exporter. Use the same
+Debian-based PostgreSQL major version as the [primary](../postgres-master/),
+UID/GID 999, Docker Engine, Compose with `--wait` and `community.docker`.
 
----
+## Inventory
 
-## Overview
+Deploy the primary first. Its HBA rules must allow replication from this
+standby's actual source address. Provision a separate physical slot for
+each standby. The primary role creates `slave_slot` on first initialization.
+The exporter login needs `pg_monitor` and access to the configured database.
 
-The Slave role is responsible for maintaining a read-only copy of the Master database. 
+```yaml
+primary_ip: 192.0.2.10
+postgres_master_port: 5432
+standby_ip: 192.0.2.11
+app_network: 192.0.2.0/28
+postgres_exporter_bind_ip: 192.0.2.11
+replication_slot: slave_slot
+postgres_replication_password: "{{ vault_postgres_replication_password }}"
+postgres_exporter_password: "{{ vault_postgres_exporter_password }}"
 
-* **Automated Provisioning**: Uses a temporary Docker container to perform `pg_basebackup` if the data directory is empty.
-* **Stream Synchronization**: Automatically creates `standby.signal` and configures connection parameters to the Master.
-* **Continuous Monitoring**: Includes a sidecar `postgres-exporter` for tracking replication lag and health.
-* **Idempotency**: Checks for `PG_VERSION` to ensure synchronization only happens once, preventing accidental data overwrites.
+postgres_slave_conf:
+  max_connections: 150
+  work_mem: 16MB
+  log_connections: false
+```
 
+Replace the example addresses. Store distinct single-line passwords in
+private inventory or Vault. Match the primary's `postgres_replication_user`,
+`postgres_exporter_user`, passwords and `postgres_master_db`. The backup
+inherits database users, so the role needs no superuser password.
+The old `postgres_slave_user` and `postgres_slave_password` have no effect.
 
+Set `postgres_master_ip` to override `primary_ip` for both backup and
+streaming. Use a host or DNS name reachable from the container. Loopback
+inside the container points to itself. For a TLS-only primary set
+`postgres_replication_sslmode: require`. The standby's own `enable_ssl`
+requires a certificate and private key provisioned separately.
 
----
+Both published ports bind to loopback by default. Use a local host IPv4
+address for `standby_ip` and restrict access to the unauthenticated metrics
+port (9187). The host port `postgres_slave_port` is independent of
+`postgres_slave_conf.port`, used by PostgreSQL, the exporter and health checks.
 
-## Deployment
+## Configuration and deployment
 
-### Prerequisites
+The [defaults](defaults/main.yml) accept individual overrides via
+`postgres_slave_conf`. Use numbers, booleans or single-line strings.
+Keep secrets out of this mapping. The role manages `hot_standby`,
+`primary_conninfo`, `primary_slot_name` and the data directory.
+Match primary settings that constrain recovery, including
+`max_connections`, `max_worker_processes` and `max_wal_senders`.
+The local `./wal_archive` only supports archive recovery if you arrange
+for the primary's WAL files to be available there.
 
-* **A Running Master**: The Master role must be deployed and the `postgres_replication_user` must be active.
-* **Network Connectivity**: Port `5432` must be reachable from the Slave to the Master IP.
-* **Docker CE** and **Docker Compose Plugin** installed on the target host.
+Save this play in the repository root as `standby.yml` and target only
+the standby host.
 
-### Variables
+```yaml
+- name: Deploy PostgreSQL standby
+  hosts: postgres-slave
+  become: true
+  roles:
+    - postgres-slave
+```
 
-All variables in `defaults/main.yml` are **example variables**. You should define your actual environment variables in `host_vars`, `group_vars`, or your CI/CD secrets.
+```sh
+ansible-playbook -i inventories/production/hosts.yml standby.yml
+ansible-playbook -i inventories/production/hosts.yml standby.yml --tags healthcheck
+```
 
----
+Run the full role to apply changes. Compose recreates PostgreSQL when
+the configuration or HBA rules change, interrupting reads. The health
+checks require a streaming WAL receiver on the configured slot and
+`pg_up 1` from the exporter. Replication lag is a separate metric.
 
-## File Structure
+## Storage and upgrades
 
-The role manages the following structure in `{{ service_dir }}`:
-* `pgdata/`: The replicated data directory (initially populated by `pg_basebackup`).
-* `postgresql.conf`: Slave-specific configuration (e.g., `hot_standby = on`).
-* `pg_hba.conf`: Authentication rules for the Slave instance.
-* `compose.yml`: Docker Compose file defining the Slave and Exporter services.
+The role seeds an empty Compose volume (normally `postgres-slave_pgdata`)
+with `pg_basebackup` using the existing slot, then creates `standby.signal`.
+It reuses an existing compatible standby. Keep the project name stable.
+Never run `docker compose down -v` against a database you need to retain.
 
----
+If the old `./pgdata/PG_VERSION` exists, deployment stops. Verify the node
+is still a standby, stop it and back up the directory. Either migrate it
+offline into the named volume preserving ownership and permissions, or
+plan a fresh base backup from the primary. Move the old directory aside
+before rerunning. For migrated data, remove any old `primary_conninfo`
+and `primary_slot_name` entries from `postgresql.auto.conf` while stopped.
+They override the managed configuration. Check slot availability and
+free space on the primary before a new backup.
 
-## Technical Workflow
+Run the local template and Compose tests without a Docker daemon with
 
-1. **Environment Check**: Verifies Docker and Compose availability.
-2. **Replication Check**: Looks for existing data. If missing, it triggers the `replication-sync` task.
-3. **Data Sync**: Runs a transient `postgres-basebackup` container to pull a full snapshot from the Master.
-4. **Configuration**: Templates the `postgresql.conf` and `.env` files.
-5. **Deployment**: Launches the Slave container in `hot_standby` mode.
-
----
-
-## Maintainer
-
-**Name:** [Ali Kalbasi]  
-**Email:** ali99kalbasi82@gmail.com
+```sh
+ansible-playbook -i localhost, roles/postgres-slave/tests/render.yml
+sh roles/postgres-slave/tests/bootstrap.sh
+```
