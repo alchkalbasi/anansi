@@ -1,0 +1,20 @@
+---
+pgbouncer_dir: "{{ project_dir | default('/opt/services') }}/pgbouncer"
+pgbouncer_network: "{{ (docker_networks | default(['prinet'])) | first }}"
+pgbouncer_image: pgbouncer/pgbouncer:1.25
+pgbouncer_client_image: postgres:16
+pgbouncer_container_name: pgbouncer
+pgbouncer_bind_ip: 127.0.0.1
+pgbouncer_port: 6432
+
+pgbouncer_backend_host: postgres-master
+pgbouncer_backend_port: "{{ (postgres_master_conf | default({})).port | default(5432) }}"
+pgbouncer_database: "{{ postgres_master_db | default('postgres') }}"
+pgbouncer_server_tls_sslmode: prefer
+# Existing application logins mapped to passwords in private inventory.
+pgbouncer_users: {}
+
+pgbouncer_pool_mode: session
+pgbouncer_max_client_conn: 500
+pgbouncer_default_pool_size: 20
+pgbouncer_max_db_connections: 80

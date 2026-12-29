@@ -62,6 +62,7 @@ review each role's requirements and creation switches.
 | [`mysql-docker`](roles/mysql-docker/) | Run MySQL in Docker with custom configuration and persistent directories. |
 | [`postgres-master`](roles/postgres-master/) | Deploy a PostgreSQL primary with replication configuration and WAL archiving. |
 | [`postgres-slave`](roles/postgres-slave/) | Bootstrap a PostgreSQL standby from the primary and configure streaming replication. |
+| [`pgbouncer`](roles/pgbouncer/) | Pool application connections to PostgreSQL with PgBouncer and SCRAM authentication. |
 
 ### Collaboration and development platforms
 

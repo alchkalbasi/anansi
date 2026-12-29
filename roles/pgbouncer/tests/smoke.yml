@@ -1,0 +1,71 @@
+---
+- name: Test PgBouncer against a temporary PostgreSQL instance
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: true
+  vars:
+    pgbouncer_dir: "{{ workspace.path }}/{{ pgbouncer_network }}"
+    pgbouncer_network: "pb{{ workspace.path[-8:] | lower }}"
+    pgbouncer_container_name: "{{ pgbouncer_network }}-pool"
+    pgbouncer_backend_host: "{{ pgbouncer_network }}-db"
+    pgbouncer_database: pooltest
+    pgbouncer_users:
+      pooltest: 'test $HOME "quoted" # value'
+    pgbouncer_pool_mode: transaction
+    pgbouncer_port: 26432
+  tasks:
+    - name: Allocate test directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: workspace
+
+    - name: Run isolated test
+      block:
+        - name: Create temporary bridge
+          community.docker.docker_network:
+            name: "{{ pgbouncer_network }}"
+            driver_options:
+              com.docker.network.bridge.name: "{{ pgbouncer_network }}"
+
+        - name: Start disposable database
+          ansible.builtin.command:
+            cmd: >-
+              docker run --detach --rm --name {{ pgbouncer_backend_host }}
+              --network {{ pgbouncer_network }} -e POSTGRES_USER=pooltest
+              -e POSTGRES_PASSWORD postgres:16
+          environment:
+            POSTGRES_PASSWORD: "{{ pgbouncer_users.pooltest }}"
+          changed_when: true
+
+        - name: Deploy and query through PgBouncer
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir }}/.."
+
+        - name: Repeat deployment to check configuration stability
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir }}/.."
+
+        - name: Verify configuration stayed unchanged
+          ansible.builtin.assert:
+            that: not pgbouncer_config.changed
+      always:
+        - name: Remove test containers
+          community.docker.docker_container:
+            name: "{{ item }}"
+            state: absent
+            force_kill: true
+            keep_volumes: false
+          loop:
+            - "{{ pgbouncer_container_name }}"
+            - "{{ pgbouncer_backend_host }}"
+
+        - name: Remove temporary network
+          community.docker.docker_network:
+            name: "{{ pgbouncer_network }}"
+            state: absent
+
+        - name: Remove temporary files
+          ansible.builtin.file:
+            path: "{{ workspace.path }}"
+            state: absent

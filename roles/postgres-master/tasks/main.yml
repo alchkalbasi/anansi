@@ -1,135 +1,166 @@
-#SPDX-License-Identifier: MIT-0
+# SPDX-License-Identifier: MIT-0
 ---
-# tasks file for postgres-master
-
-- name: Check if Docker CE and Compose Plugin are installed
+- name: Check Docker daemon and Compose plugin
   ansible.builtin.command: "{{ item }}"
-  register: docker_install_check
-  ignore_errors: true
-  changed_when: false
   loop:
-    - "docker --version"
-    - "docker compose version"
-  tags:
-    - check-docker
+    - docker info
+    - docker compose version
+  changed_when: false
+  check_mode: false
+  tags: [check-docker]
 
-- name: Fail if Docker CE is missing
+- name: Require three distinct passwords from private inventory
+  ansible.builtin.assert:
+    that:
+      - passwords | select('string') | select('match', '^[^\r\n]+$') | list | length == 3
+      - passwords | map('trim') | reject('equalto', '') | list | length == 3
+      - passwords | unique(case_sensitive=true) | length == 3
+    fail_msg: Set distinct single-line postgres_master_password, postgres_replication_password and postgres_exporter_password.
+    quiet: true
+  vars:
+    passwords:
+      - "{{ postgres_master_password }}"
+      - "{{ postgres_replication_password }}"
+      - "{{ postgres_exporter_password }}"
+  tags: [configuration, compose-preparing, deploy]
+
+- name: Validate PostgreSQL identifiers and mount settings
+  ansible.builtin.assert:
+    that:
+      - roles_to_create | unique | length == 3
+      - (roles_to_create + [postgres_master_db]) | reject('match', '^[a-zA-Z_][a-zA-Z_0-9]{0,62}$') | list | length == 0
+      - replication_slot is match('^[a-z0-9_]{1,63}$')
+      - wal_archive_dir is match('^/[-a-zA-Z0-9_/]+$')
+      - wal_archive_dir != '/var/lib/postgresql/data'
+      - docker_networks | length > 0
+      - postgres_master_conf is mapping
+      - postgres_master_effective_conf.port | int in range(1, 65536)
+      - postgres_master_effective_conf.hba_file is match('^/[-a-zA-Z0-9_/.]+$')
+      - postgres_master_port | int in range(1, 65536)
+      - postgres_exporter_port | int in range(1, 65536)
+    quiet: true
+  vars:
+    roles_to_create:
+      - "{{ postgres_master_user }}"
+      - "{{ postgres_replication_user }}"
+      - "{{ postgres_exporter_user }}"
+  tags: [configuration, compose-preparing, deploy]
+
+- name: Validate PostgreSQL parameter names and values
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[a-zA-Z_][a-zA-Z0-9_.]*$')
+      - item.value is number or (item.value is string and item.value is not search('[\r\n]'))
+    quiet: true
+  loop: "{{ postgres_master_conf | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  tags: [configuration, compose-preparing, deploy]
+
+- name: Check for an existing bind-mounted PostgreSQL cluster
+  ansible.builtin.stat:
+    path: "{{ service_dir }}/pgdata/PG_VERSION"
+    get_checksum: false
+    get_mime: false
+  register: postgres_master_legacy_cluster
+  tags: [compose-preparing, deploy]
+
+- name: Prevent switching an existing database to an empty volume
   ansible.builtin.fail:
-    msg: "CRITICAL: Docker (docker-ce) is not installed on this host. Please install it before running this playbook."
-  when: docker_install_check.results[0].rc != 0
-  tags:
-    - check-docker
+    msg: >-
+      Found an existing database at {{ service_dir }}/pgdata.
+      Back it up, stop PostgreSQL, migrate it to the Compose pgdata volume
+      and move the old directory aside before deploying.
+  when: postgres_master_legacy_cluster.stat.exists
+  tags: [compose-preparing, deploy]
 
-- name: Fail if Docker Compose is missing
-  ansible.builtin.fail:
-    msg: "CRITICAL: Docker Compose Plugin is missing. Run 'sudo apt install docker-compose-plugin' to fix."
-  when: docker_install_check.results[1].rc != 0
-  tags:
-    - check-docker
-
-- name: Success message of docker-check task
-  ansible.builtin.debug:
-    msg: "Environment check passed. Docker and Compose are ready!"
-  tags:
-    - check-docker
-
-- name: Creates service directory 
+- name: Create service directory
   ansible.builtin.file:
     path: "{{ service_dir }}"
     state: directory
-  tags:
-    - preparing
+    owner: root
+    group: root
+    mode: '0750'
+  tags: [preparing]
 
-- name: Create init scripts directory
+- name: Create private PostgreSQL directories
   ansible.builtin.file:
-    path: "{{ service_dir }}/init-db"
-    state: directory
-    owner: "999"
-    group: "999"
-    mode: '0755'
-  tags:
-    - preparing
-
-- name: Create WAL archive directory
-  ansible.builtin.file:
-    path: "{{ service_dir }}/wal_archive"
+    path: "{{ service_dir }}/{{ item }}"
     state: directory
     owner: "999"
     group: "999"
     mode: '0700'
-  tags:
-    - preparing
+  loop: [init-db, wal_archive]
+  tags: [preparing]
 
-- name: Copy the compose file with owner and permissions
+- name: Install Compose project
   ansible.builtin.copy:
     src: compose.yml
     dest: "{{ service_dir }}/compose.yml"
-  tags:
-  - compose-preparing
+    mode: '0644'
+  tags: [compose-preparing]
 
-- name: Template the .env file to path
-  ansible.builtin.template:
-    src: .env.j2
-    dest: "{{ service_dir }}/.env"
-  notify: Restart Postgres
-  tags:
-  - compose-preparing
-
-- name: Template the replication init script
+- name: Install first-boot SQL
   ansible.builtin.template:
     src: init-replication.sql.j2
     dest: "{{ service_dir }}/init-db/init-replication.sql"
     owner: "999"
     group: "999"
-    mode: '0644'
-  tags:
-    - configuration
+    mode: '0600'
+  no_log: true
+  tags: [configuration]
 
-- name: Template configuration files
+- name: Install PostgreSQL configuration
   ansible.builtin.template:
-    src: "{{ item.src }}"
-    dest: "{{ service_dir }}/{{ item.dest }}"
-    owner: "999"
-    group: "999"
+    src: "{{ item }}.j2"
+    dest: "{{ service_dir }}/{{ item }}"
+    owner: root
+    group: root
     mode: '0644'
-  loop:
-    - { src: 'postgresql.conf.j2', dest: 'postgresql.conf' }
-    - { src: 'pg_hba.conf.j2', dest: 'pg_hba.conf' }
-  notify: Restart Postgres
-  tags:
-  - configuration
+  loop: [postgresql.conf, pg_hba.conf]
+  tags: [configuration]
 
-- name: Create docker external networks with name
-  docker_network:
+- name: Install private Compose environment
+  ansible.builtin.template:
+    src: .env.j2
+    dest: "{{ service_dir }}/.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  tags: [configuration, compose-preparing]
+
+- name: Ensure external networks exist
+  community.docker.docker_network:
     name: "{{ item }}"
     driver_options:
       com.docker.network.bridge.name: "{{ item }}"
   loop: "{{ docker_networks }}"
-  tags:
-    - docker-networks
+  tags: [docker-networks]
 
-- name: Pull Postgres-Master image for project
+- name: Pull missing images
   community.docker.docker_compose_v2_pull:
     project_src: "{{ service_dir }}"
-    policy: missing #pull if only the images doesn't exist locally
-  tags:
-    - pull
+    policy: missing
+  when: not ansible_check_mode
+  tags: [pull]
 
-- name: Deploy Postgres-Master Docker Compose
+- name: Deploy Compose project and wait for PostgreSQL readiness
   community.docker.docker_compose_v2:
     project_src: "{{ service_dir }}"
-  register: deployment_result
-  tags:
-    - deploy
+    wait: true
+    wait_timeout: 300
+  when: not ansible_check_mode
+  tags: [deploy]
 
-- name: Wait for Postgres-Master container healthcheck to be healthy
-  community.docker.docker_container_info:
-    name: "{{ postgres_master_container_name }}"
-  register: postgres_info
-  until: >
-    postgres_info.container.State.Health is defined and
-    postgres_info.container.State.Health.Status == "healthy"
-  retries: 60
+- name: Verify the exporter can query PostgreSQL
+  ansible.builtin.uri:
+    url: "http://{{ '127.0.0.1' if postgres_exporter_bind_ip == '0.0.0.0' else postgres_exporter_bind_ip }}:{{ postgres_exporter_port }}/metrics"
+    return_content: true
+    use_proxy: false
+  register: postgres_master_metrics
+  until: postgres_master_metrics.content | default('') is search('(?m)^pg_up 1$')
+  retries: 12
   delay: 5
-  tags:
-    - healthcheck
+  when: not ansible_check_mode
+  tags: [healthcheck]

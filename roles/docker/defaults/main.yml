@@ -56,6 +56,8 @@ docker_daemon_config:
     - "{{ docker_custom_hub_url }}"
 
 docker_xray_enable: true
+docker_xray_config_src: config.json
+docker_xray_config_dest: /usr/local/etc/xray/config.json
 
 docker_xray_cleanup: true
 

@@ -1,0 +1,60 @@
+---
+- name: Manage Ubuntu APT proxy
+  vars:
+    _nexus_endpoint: "{{ nexus_api_url }}/v1/repositories/apt/proxy"
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ nexus_admin_user }}"
+      url_password: "{{ nexus_admin_password }}"
+      force_basic_auth: true
+      follow_redirects: none
+      use_proxy: false
+      use_netrc: false
+  block:
+    - name: Read current APT proxy
+      ansible.builtin.uri:
+        url: "{{ _nexus_endpoint }}/{{ nexus_apt.name }}"
+        status_code: [200, 404]
+      check_mode: false
+      register: _nexus_apt_current
+      no_log: true
+
+    - name: Verify the existing APT proxy without modifying its cache or settings
+      ansible.builtin.assert:
+        that:
+          - _nexus_apt_current.json.online
+          - _nexus_apt_current.json.storage.blobStoreName == nexus_apt.blob
+          - _nexus_apt_current.json.proxy.remoteUrl.rstrip('/') == nexus_apt.remote_url.rstrip('/')
+        success_msg: "{{ nexus_apt.name }} is online and matches the configured upstream and blob store."
+      when: _nexus_apt_current.status == 200
+
+    - name: Create missing Ubuntu APT proxy
+      ansible.builtin.uri:
+        url: "{{ _nexus_endpoint }}"
+        method: POST
+        body_format: json
+        body:
+          name: "{{ nexus_apt.name }}"
+          online: true
+          storage:
+            blobStoreName: "{{ nexus_apt.blob }}"
+            strictContentTypeValidation: true
+          cleanup:
+            policyNames: "{{ [nexus_apt.cleanup] if nexus_apt.cleanup is defined else [] }}"
+          proxy:
+            remoteUrl: "{{ nexus_apt.remote_url }}"
+            contentMaxAge: 1440
+            metadataMaxAge: 15
+          negativeCache:
+            enabled: true
+            timeToLive: 1
+          httpClient:
+            blocked: false
+            autoBlock: false
+          apt:
+            distribution: "{{ nexus_apt.distribution }}"
+            flat: "{{ nexus_apt.flat | default(false) }}"
+        status_code: [201, 204]
+      when: _nexus_apt_current.status == 404
+      changed_when: true
+      no_log: true

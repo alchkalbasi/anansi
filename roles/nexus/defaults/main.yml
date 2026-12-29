@@ -7,3 +7,27 @@ nexus_alpine_blob_store: default
 nexus_alpine_cleanup_policies: []
 # Raw proxies treat APKINDEX.tar.gz as content. Ages are in minutes.
 nexus_alpine_cache_minutes: 15
+
+# Use the private repository catalog when supplied. Only Ubuntu entries are selected.
+nexus_repositories:
+  - name: ubuntu
+    format: apt
+    type: proxy
+    blob: default
+    remote_url: https://archive.ubuntu.com/ubuntu/
+    distribution: noble
+    flat: true
+  - name: ubuntu-security
+    format: apt
+    type: proxy
+    blob: default
+    remote_url: https://security.ubuntu.com/ubuntu/
+    distribution: noble-security
+    flat: true
+  - name: ubuntu-docker
+    format: apt
+    type: proxy
+    blob: default
+    remote_url: https://download.docker.com/linux/ubuntu/
+    distribution: noble
+    flat: true

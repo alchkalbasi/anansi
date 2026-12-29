@@ -1,0 +1,18 @@
+services:
+  pgbouncer:
+    image: ${PGBOUNCER_IMAGE:?}
+    container_name: ${PGBOUNCER_CONTAINER:?}
+    restart: ${RESTART_POLICY}
+    user: "65532:65532"
+    entrypoint: ["pgbouncer"]
+    command: ["/etc/pgbouncer/pgbouncer.ini"]
+    ports:
+      - "${PGBOUNCER_BIND_IP:?}:${PGBOUNCER_PORT:?}:6432"
+    volumes:
+      - ./config:/etc/pgbouncer:ro
+    networks: [private]
+
+networks:
+  private:
+    external: true
+    name: ${PGBOUNCER_NETWORK:?}

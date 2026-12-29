@@ -1,51 +1,52 @@
-#SPDX-License-Identifier: MIT-0
+# SPDX-License-Identifier: MIT-0
 ---
-# defaults file for postgres-master
-
-# global
+# Deployment
 project_dir: /opt/services
 service_dir: "{{ project_dir }}/postgres-master"
 docker_networks:
   - prinet
   - pubnet
-
-postgres_replication_user: postgresreplication
-postgres_replication_password: postgresreplication
-
-# docker vars
 restart_policy: unless-stopped
 
+# Primary container
 postgres_version: 16
 postgres_master_hostname: postgres-master
 postgres_master_container_name: postgres-master
-postgres_master_user: postgresuser
-postgres_master_password: postgrespass
-postgres_master_db: postgres
-postgres_master_port: 5432
 postgres_master_resource_cpus: 3.5
 postgres_master_resource_memory: 3.8G
 
+# Published database endpoint and client access
+primary_ip: 127.0.0.1
+postgres_master_port: 5432
+app_network: 10.0.0.0/24
+standby_ip: 127.0.0.1
+
+# First-boot database and replication identities
+postgres_master_db: postgres
+postgres_master_user: postgresuser
+postgres_master_password: ""
+postgres_replication_user: postgresreplication
+postgres_replication_password: ""
+replication_slot: slave_slot
+
+# Prometheus exporter
 postgres_exporter_tag: v0.17.1
 postgres_exporter_hostname: postgres-exporter
 postgres_exporter_container_name: postgres-exporter
-postgres_exporter_user: exporteruser
-postgres_exporter_password: exporterpass
-extend_collectors: "database,table,functions,indexes,roles,locks,settings,activity,stat_user_tables,stat_user_indexes,statio_user_tables,statio_user_indexes"
-disable_collectors: "wal"
+postgres_exporter_bind_ip: 127.0.0.1
 postgres_exporter_port: 9187
+postgres_exporter_user: exporteruser
+postgres_exporter_password: ""
 
-# Postgres Configs
-primary_ip: 127.0.0.1
-standby_ip: 127.0.0.1
-app_network: 10.0.0.0/24
-replication_slot: standby1
+# Container path mounted from ./wal_archive
+wal_archive_dir: /var/lib/postgresql/wal_archive
+
+# Existing inventory variables remain supported.
+enable_ssl: false
+enable_archive: true
 wal_keep_size: 2048MB
 max_wal_senders: 10
 max_replication_slots: 10
-enable_ssl: false
-enable_archive: true
-wal_archive_dir: /var/lib/postgresql/wal_archive
-
 max_worker_processes: 8
 max_parallel_workers_per_gather: 2
 max_parallel_workers: 4
@@ -53,3 +54,54 @@ max_parallel_maintenance_workers: 2
 shared_buffers: 1024MB
 effective_cache_size: 3072MB
 work_mem: 32MB
+
+# Override or add individual postgresql.conf parameters in inventory.
+postgres_master_conf: {}
+
+postgres_master_conf_defaults:
+  # Connections and authentication
+  listen_addresses: "*"
+  port: 5432
+  cluster_name: "{{ postgres_master_hostname }}"
+  hba_file: /etc/postgresql/pg_hba.conf
+  password_encryption: scram-sha-256
+  ssl: "{{ enable_ssl | bool }}"
+  ssl_cert_file: server.crt
+  ssl_key_file: server.key
+
+  # Streaming replication and WAL
+  wal_level: replica
+  max_wal_senders: "{{ max_wal_senders }}"
+  max_replication_slots: "{{ max_replication_slots }}"
+  wal_keep_size: "{{ wal_keep_size }}"
+  wal_compression: true
+  archive_mode: "{{ enable_archive | bool }}"
+  archive_command: "test ! -f {{ wal_archive_dir }}/%f && cp %p {{ wal_archive_dir }}/%f"
+
+  # Checkpoints
+  checkpoint_timeout: 15min
+  max_wal_size: 8GB
+  min_wal_size: 1GB
+
+  # Memory
+  shared_buffers: "{{ shared_buffers }}"
+  effective_cache_size: "{{ effective_cache_size }}"
+  work_mem: "{{ work_mem }}"
+
+  # Parallel workers
+  max_worker_processes: "{{ max_worker_processes }}"
+  max_parallel_workers_per_gather: "{{ max_parallel_workers_per_gather }}"
+  max_parallel_workers: "{{ max_parallel_workers }}"
+  max_parallel_maintenance_workers: "{{ max_parallel_maintenance_workers }}"
+
+  # Logging
+  logging_collector: false
+  log_line_prefix: "%m [%p] %u@%d %h "
+  log_connections: true
+  log_disconnections: true
+  log_checkpoints: true
+  log_lock_waits: true
+  log_min_duration_statement: 2000
+
+# Shared by PostgreSQL, Compose and the access rules.
+postgres_master_effective_conf: "{{ postgres_master_conf_defaults | combine(postgres_master_conf) }}"

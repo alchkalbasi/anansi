@@ -1,0 +1,1 @@
+{{ postgres_master_ip }}:{{ postgres_master_port }}:replication:{{ postgres_replication_user }}:{{ postgres_replication_password | replace('\\', '\\\\') | replace(':', '\\:') }}

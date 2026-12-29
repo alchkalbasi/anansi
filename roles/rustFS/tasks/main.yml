@@ -33,28 +33,35 @@
   tags:
     - check-docker
 
-- name: Preparation
-  include_tasks: prepare.yml
-  tags:
-    - prepare
+- name: Deploy standalone storage
+  ansible.builtin.include_tasks: standalone.yml
+  when: rustfs_standalone | bool
 
-- name: Configuration
-  include_tasks: configure.yml
-  tags:
-    - configure
+- name: Deploy storage with proxy and telemetry
+  when: not (rustfs_standalone | bool)
+  block:
+    - name: Preparation
+      include_tasks: prepare.yml
+      tags:
+        - prepare
 
-- name: Deploy
-  include_tasks: deploy.yml
-  tags:
-    - deploy
+    - name: Configuration
+      include_tasks: configure.yml
+      tags:
+        - configure
 
-- name: Get Nginx certs and reconfigure
-  include_tasks: nginx.yml
-  when: nginx_certs_content.matched == 0
-  tags:
-    - nginx
+    - name: Deploy
+      include_tasks: deploy.yml
+      tags:
+        - deploy
 
-- name: Initialize
-  include_tasks: init.yml
-  tags:
-    - initialize
+    - name: Get Nginx certs and reconfigure
+      include_tasks: nginx.yml
+      when: nginx_certs_content.matched == 0
+      tags:
+        - nginx
+
+    - name: Initialize
+      include_tasks: init.yml
+      tags:
+        - initialize
